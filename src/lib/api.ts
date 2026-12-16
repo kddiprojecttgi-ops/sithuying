@@ -15,7 +15,7 @@ import type {
   UserPresence,
   WeatherSnapshot,
 } from '../types/app';
-import { getSupabaseAccessToken, isSupabaseConfigured, supabase } from './supabase';
+import { ensurePublicConfig, getSupabaseAccessToken, isSupabaseConfigured, supabase } from './supabase';
 
 async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers || {});
@@ -113,6 +113,7 @@ function formatSupabaseAuthError(err: unknown, fallback: string): Error {
 
 export const api = {
   async getSession(): Promise<SessionBundle> {
+    await ensurePublicConfig();
     if (isSupabaseConfigured && supabase) {
       const { data: authData } = await supabase.auth.getUser();
       const authUser = authData.user;
@@ -225,6 +226,7 @@ export const api = {
     birthday?: string;
     recoveryPhrase: string;
   }): Promise<SessionBundle> {
+    await ensurePublicConfig();
     if (isSupabaseConfigured && supabase) {
       let data: Awaited<ReturnType<typeof supabase.auth.signUp>>['data'];
       let error: Awaited<ReturnType<typeof supabase.auth.signUp>>['error'];
@@ -284,6 +286,7 @@ export const api = {
   },
 
   async login(payload: { email: string; password: string }): Promise<SessionBundle> {
+    await ensurePublicConfig();
     if (isSupabaseConfigured && supabase) {
       try {
         const { error } = await supabase.auth.signInWithPassword({
