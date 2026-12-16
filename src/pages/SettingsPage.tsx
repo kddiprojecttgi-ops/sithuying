@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Copy, Languages, LogOut, Moon, Shield, Sun, Unlink, Upload } from 'lucide-react';
+import { Check, Copy, Languages, LogOut, Moon, Shield, Sun, Trash2, Unlink, Upload } from 'lucide-react';
 import { AVATAR_PRESETS, THEME_OPTIONS } from '../components/Stickers';
 import { useLanguage } from '../context/LanguageContext';
 import { useUniverse } from '../context/UniverseContext';
@@ -39,6 +39,9 @@ export function SettingsPage() {
   const [newPassword, setNewPassword] = useState('');
   const [newRecoveryPhrase, setNewRecoveryPhrase] = useState('');
   const [confirmUnpair, setConfirmUnpair] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -185,6 +188,25 @@ export function SettingsPage() {
   const handleSignOut = async () => {
     await api.logout();
     setSessionBundle({ backendMode, user: null, couple: null, members: [], settings: null });
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE' || deletingAccount) return;
+    setDeletingAccount(true);
+    try {
+      await api.deleteAccount();
+      setConfirmDeleteOpen(false);
+      setDeleteConfirmText('');
+      setSessionBundle({ backendMode, user: null, couple: null, members: [], settings: null });
+      pushToast({ title: t.settings.deletedAccountToast });
+    } catch (err) {
+      pushToast({
+        title: err instanceof Error ? err.message : t.settings.deleteAccountError,
+        tone: 'error',
+      });
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   return (
@@ -629,6 +651,71 @@ export function SettingsPage() {
             <LogOut className="w-4 h-4" />
             <span>{t.common.signOut}</span>
           </button>
+        </div>
+
+        {/* Permanent Account Deletion */}
+        <div className="pt-5 border-t border-[var(--border-hairline)]">
+          <div className="rounded-2xl border border-rose-300/80 dark:border-rose-900/70 bg-rose-50/60 dark:bg-rose-950/25 p-4 sm:p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-rose-700 dark:text-rose-300">
+                  {t.settings.deleteAccountTitle}
+                </h3>
+                <p className="text-xs text-rose-700/85 dark:text-rose-300/85 mt-1 leading-relaxed">
+                  {t.settings.deleteAccountDesc}
+                </p>
+              </div>
+              {!confirmDeleteOpen && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteOpen(true)}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>{t.settings.deleteAccountBtn}</span>
+                </button>
+              )}
+            </div>
+
+            {confirmDeleteOpen && (
+              <div className="pt-3 border-t border-rose-200 dark:border-rose-900/60 space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-rose-700 dark:text-rose-300 mb-1.5">
+                    {t.settings.deleteConfirmLabel}
+                  </label>
+                  <input
+                    type="text"
+                    value={deleteConfirmText}
+                    onChange={(e) => setDeleteConfirmText(e.target.value)}
+                    placeholder={t.settings.deleteConfirmPlaceholder}
+                    className="w-full sm:max-w-xs rounded-xl border border-rose-300 dark:border-rose-800 bg-[var(--bg-surface)] px-3.5 py-2 text-sm text-[var(--text-primary)] font-mono-tabular"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={deleteConfirmText.trim().toUpperCase() !== 'DELETE' || deletingAccount}
+                    onClick={handleDeleteAccount}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors disabled:opacity-50 min-h-[44px]"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>{deletingAccount ? t.settings.deletingAccountBtn : t.settings.confirmDeleteBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingAccount}
+                    onClick={() => {
+                      setConfirmDeleteOpen(false);
+                      setDeleteConfirmText('');
+                    }}
+                    className="px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium min-h-[44px]"
+                  >
+                    {t.common.cancel}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </section>
     </div>

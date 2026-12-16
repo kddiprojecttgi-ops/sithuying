@@ -491,6 +491,64 @@ BEGIN
 END;
 $$;
 
+-- Permanently delete caller's account and all associated data (transfers couple ownership if active partner remains)
+CREATE OR REPLACE FUNCTION public.delete_my_account()
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  caller_id uuid := auth.uid();
+  c_rec record;
+  other_active_id uuid;
+BEGIN
+  IF caller_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication required';
+  END IF;
+
+  FOR c_rec IN
+    SELECT DISTINCT c.id, c.created_by
+    FROM public.couples c
+    LEFT JOIN public.couple_members cm ON cm.couple_id = c.id
+    WHERE c.created_by = caller_id OR cm.user_id = caller_id
+  LOOP
+    SELECT cm.user_id INTO other_active_id
+    FROM public.couple_members cm
+    WHERE cm.couple_id = c_rec.id
+      AND cm.status = 'active'
+      AND cm.user_id <> caller_id
+    ORDER BY cm.joined_at ASC
+    LIMIT 1;
+
+    IF other_active_id IS NOT NULL THEN
+      IF c_rec.created_by = caller_id THEN
+        UPDATE public.couples SET created_by = other_active_id WHERE id = c_rec.id;
+      END IF;
+      DELETE FROM public.messages WHERE couple_id = c_rec.id AND sender_id = caller_id;
+      DELETE FROM public.couple_photos WHERE couple_id = c_rec.id AND uploaded_by = caller_id;
+      DELETE FROM public.love_letters WHERE couple_id = c_rec.id AND author_id = caller_id;
+      DELETE FROM public.secret_notes WHERE couple_id = c_rec.id AND author_id = caller_id;
+      DELETE FROM public.birthday_reminders WHERE couple_id = c_rec.id AND created_by = caller_id;
+      DELETE FROM public.anniversary_events WHERE couple_id = c_rec.id AND created_by = caller_id;
+      DELETE FROM public.todos WHERE couple_id = c_rec.id AND created_by = caller_id;
+      DELETE FROM public.bucket_list WHERE couple_id = c_rec.id AND created_by = caller_id;
+      DELETE FROM public.relationship_checkins WHERE couple_id = c_rec.id AND user_id = caller_id;
+      DELETE FROM public.couple_moods WHERE couple_id = c_rec.id AND user_id = caller_id;
+      DELETE FROM public.invitations WHERE couple_id = c_rec.id AND created_by = caller_id;
+      DELETE FROM public.notifications WHERE couple_id = c_rec.id AND (sender_id = caller_id OR recipient_id = caller_id);
+      DELETE FROM public.couple_members WHERE couple_id = c_rec.id AND user_id = caller_id;
+    ELSE
+      DELETE FROM public.couples WHERE id = c_rec.id;
+    END IF;
+  END LOOP;
+
+  DELETE FROM public.notifications WHERE sender_id = caller_id OR recipient_id = caller_id;
+  DELETE FROM public.profiles WHERE id = caller_id;
+  DELETE FROM auth.users WHERE id = caller_id;
+END;
+$$;
+
 -- ----------------------------------------------------------------------------
 -- 12. ROW LEVEL SECURITY (RLS) ON EVERY PRIVATE TABLE
 -- ----------------------------------------------------------------------------
@@ -524,6 +582,9 @@ CREATE POLICY "profiles_insert_self" ON public.profiles
 DROP POLICY IF EXISTS "profiles_update_self" ON public.profiles;
 CREATE POLICY "profiles_update_self" ON public.profiles
   FOR UPDATE USING (id = auth.uid()) WITH CHECK (id = auth.uid());
+DROP POLICY IF EXISTS "profiles_delete_self" ON public.profiles;
+CREATE POLICY "profiles_delete_self" ON public.profiles
+  FOR DELETE USING (id = auth.uid());
 
 -- Couples: only active members can view or update their couple
 DROP POLICY IF EXISTS "couples_select_member" ON public.couples;

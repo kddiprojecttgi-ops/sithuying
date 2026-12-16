@@ -314,6 +314,76 @@ export const api = {
     await requestJson('/api/auth/logout', { method: 'POST' });
   },
 
+  async deleteAccount(): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      let deletedOnServer = false;
+      try {
+        const res = await requestSupabaseServer<{ ok: boolean }>('/api/supabase/account/delete', {});
+        if (res?.ok) {
+          deletedOnServer = true;
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        // If static/no-backend host (404), fall through to Supabase RPC cleanup
+        if (!msg.includes('(404)')) {
+          throw err;
+        }
+      }
+
+      if (!deletedOnServer) {
+        const uid = await requireSupabaseUserId();
+        const { data: membership } = await supabase
+          .from('couple_members')
+          .select('couple_id')
+          .eq('user_id', uid)
+          .eq('status', 'active')
+          .maybeSingle();
+
+        if (membership?.couple_id) {
+          const cid = membership.couple_id as string;
+          const { data: msgs } = await supabase
+            .from('messages')
+            .select('media_path')
+            .eq('couple_id', cid)
+            .eq('sender_id', uid)
+            .not('media_path', 'is', null);
+          const { data: photos } = await supabase
+            .from('couple_photos')
+            .select('storage_path')
+            .eq('couple_id', cid)
+            .eq('uploaded_by', uid);
+          const paths = [
+            ...(msgs || []).map((m: { media_path?: string | null }) => m.media_path).filter(Boolean),
+            ...(photos || []).map((p: { storage_path?: string | null }) => p.storage_path).filter(Boolean),
+          ] as string[];
+          if (paths.length > 0) {
+            await supabase.storage.from('couple-media').remove(paths).catch(() => {});
+          }
+        }
+
+        const { error: rpcErr } = await supabase.rpc('delete_my_account');
+        if (rpcErr) {
+          throw new Error(rpcErr.message || 'Unable to permanently delete account.');
+        }
+      }
+
+      await supabase.auth.signOut().catch(() => {});
+      try {
+        localStorage.removeItem('olu_weather_cache');
+      } catch {
+        // ignore storage errors
+      }
+      return;
+    }
+
+    await requestJson<{ ok: boolean }>('/api/account/delete', { method: 'POST' });
+    try {
+      localStorage.removeItem('olu_weather_cache');
+    } catch {
+      // ignore storage errors
+    }
+  },
+
   async recoverPassword(payload: { email: string; recoveryPhrase?: string; newPassword?: string }): Promise<string> {
     if (isSupabaseConfigured && supabase) {
       const { error } = await supabase.auth.resetPasswordForEmail(payload.email.trim(), {
@@ -591,6 +661,64 @@ export const api = {
         code,
       };
     }
+  },
+
+  async getApproximateWeather(): Promise<WeatherSnapshot> {
+    const fetchWithTimeout = async (url: string, ms = 5000): Promise<Response> => {
+      const controller = new AbortController();
+      const timer = globalThis.setTimeout(() => controller.abort(), ms);
+      try {
+        return await fetch(url, { signal: controller.signal });
+      } finally {
+        globalThis.clearTimeout(timer);
+      }
+    };
+
+    let lat: number | null = null;
+    let lon: number | null = null;
+    let cityLabel = 'Your Sky';
+
+    try {
+      const res = await fetchWithTimeout('https://get.geojs.io/v1/ip/geo.json', 5000);
+      if (res.ok) {
+        const d = (await res.json()) as { latitude?: string | number; longitude?: string | number; city?: string };
+        const parsedLat = Number(d.latitude);
+        const parsedLon = Number(d.longitude);
+        if (Number.isFinite(parsedLat) && Number.isFinite(parsedLon)) {
+          lat = parsedLat;
+          lon = parsedLon;
+          if (d.city) cityLabel = d.city;
+        }
+      }
+    } catch {
+      // Try backup GeoIP provider
+    }
+
+    if (lat === null || lon === null) {
+      try {
+        const res = await fetchWithTimeout('https://ipwho.is/', 5000);
+        if (res.ok) {
+          const d = (await res.json()) as { latitude?: number; longitude?: number; city?: string; success?: boolean };
+          if (d.success !== false && typeof d.latitude === 'number' && typeof d.longitude === 'number') {
+            lat = d.latitude;
+            lon = d.longitude;
+            if (d.city) cityLabel = d.city;
+          }
+        }
+      } catch {
+        // Ignore and let final check throw
+      }
+    }
+
+    if (lat === null || lon === null) {
+      throw new Error('Unable to resolve approximate location.');
+    }
+
+    const weather = await this.getWeather(lat, lon);
+    return {
+      ...weather,
+      locationLabel: cityLabel,
+    };
   },
 
   async getMessages(): Promise<ChatMessage[]> {

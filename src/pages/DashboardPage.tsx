@@ -15,6 +15,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useUniverse } from '../context/UniverseContext';
 import { formatDateLocalized, formatTemplate, formatTimeLocalized, translateWeatherCode } from '../i18n';
 import { api } from '../lib/api';
+import { ENABLE_PRIVATE_CHAT } from '../lib/features';
 import type { AnniversaryEvent, CoupleMood, LoveLetter, WeatherSnapshot } from '../types/app';
 
 function computeDaysTogether(togetherSince: string): number {
@@ -116,51 +117,120 @@ export function DashboardPage() {
     void loadDashboardData();
   }, [loadDashboardData, syncVersion.moods, syncVersion.events, syncVersion.letters]);
 
-  const fetchWeatherFromLocation = useCallback(() => {
-    if (!('geolocation' in navigator)) {
-      setWeatherStatus('denied');
-      return;
-    }
+  const fetchWeatherFromLocation = useCallback((manual = false) => {
     setWeatherStatus('loading');
 
-    const handlePosition = async (pos: GeolocationPosition) => {
+    const saveWeather = (data: WeatherSnapshot) => {
+      setWeather(data);
+      setWeatherStatus('idle');
       try {
-        const data = await api.getWeather(pos.coords.latitude, pos.coords.longitude);
-        setWeather(data);
-        setWeatherStatus('idle');
-        try {
-          localStorage.setItem('olu_weather_cache', JSON.stringify({ snapshot: data, savedAt: Date.now() }));
-        } catch {
-          // ignore storage quota errors
-        }
+        localStorage.setItem('olu_weather_cache', JSON.stringify({ snapshot: data, savedAt: Date.now() }));
       } catch {
-        setWeatherStatus('error');
+        // ignore storage quota errors
       }
     };
 
-    navigator.geolocation.getCurrentPosition(
-      handlePosition,
-      (geoErr) => {
-        // Code 1 = PERMISSION_DENIED; Codes 2/3 = POSITION_UNAVAILABLE / TIMEOUT
-        if (geoErr.code === 1) {
-          setWeatherStatus('denied');
+    const loadFallbackWeather = async (isDenied: boolean) => {
+      let effectivelyDenied = isDenied;
+      if (effectivelyDenied && !manual && 'permissions' in navigator && typeof navigator.permissions.query === 'function') {
+        try {
+          const perm = await navigator.permissions.query({ name: 'geolocation' as PermissionName });
+          if (perm.state === 'granted') {
+            // Browser permission is granted, but OS location service (Android/Windows) is unavailable
+            effectivelyDenied = false;
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      if (effectivelyDenied && !manual) {
+        setWeatherStatus('denied');
+        return;
+      }
+      try {
+        const approx = await api.getApproximateWeather();
+        saveWeather(approx);
+      } catch {
+        setWeatherStatus(effectivelyDenied ? 'denied' : 'error');
+      }
+    };
+
+    if (!('geolocation' in navigator)) {
+      void loadFallbackWeather(false);
+      return;
+    }
+
+    const getPositionWithGuard = (options: PositionOptions, guardMs: number) =>
+      new Promise<GeolocationPosition>((resolve, reject) => {
+        let settled = false;
+        const timer = window.setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          reject({ code: 3, message: 'Geolocation timed out' });
+        }, guardMs);
+
+        try {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              if (settled) return;
+              settled = true;
+              window.clearTimeout(timer);
+              resolve(pos);
+            },
+            (err) => {
+              if (settled) return;
+              settled = true;
+              window.clearTimeout(timer);
+              reject(err);
+            },
+            options
+          );
+        } catch (err) {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          reject(err);
+        }
+      });
+
+    void (async () => {
+      try {
+        const pos = await getPositionWithGuard(
+          { enableHighAccuracy: false, timeout: 4500, maximumAge: 600000 },
+          5500
+        );
+        const data = await api.getWeather(pos.coords.latitude, pos.coords.longitude);
+        saveWeather(data);
+        return;
+      } catch (firstErr) {
+        const err = firstErr as { code?: number; message?: string };
+        const isPolicyBlock = err?.message?.toLowerCase().includes('policy');
+        if (err?.code === 1 && !isPolicyBlock) {
+          await loadFallbackWeather(true);
           return;
         }
-        // Retry once using any cached OS location on iOS/mobile when fresh fix times out
-        navigator.geolocation.getCurrentPosition(
-          handlePosition,
-          (retryErr) => {
-            setWeatherStatus(retryErr.code === 1 ? 'denied' : 'error');
-          },
-          { enableHighAccuracy: false, timeout: 15000, maximumAge: Infinity }
+      }
+
+      // Retry once with highAccuracy (helps Android GPS when network location fails)
+      try {
+        const retryPos = await getPositionWithGuard(
+          { enableHighAccuracy: true, timeout: 5000, maximumAge: 300000 },
+          6000
         );
-      },
-      { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 }
-    );
+        const data = await api.getWeather(retryPos.coords.latitude, retryPos.coords.longitude);
+        saveWeather(data);
+      } catch (secondErr) {
+        const err = secondErr as { code?: number; message?: string };
+        const isPolicyBlock = err?.message?.toLowerCase().includes('policy');
+        const denied = err?.code === 1 && !isPolicyBlock;
+        await loadFallbackWeather(denied);
+      }
+    })();
   }, []);
 
   useEffect(() => {
-    fetchWeatherFromLocation();
+    fetchWeatherFromLocation(false);
 
     let permStatus: PermissionStatus | null = null;
     let active = true;
@@ -172,7 +242,7 @@ export function DashboardPage() {
           permStatus = status;
           status.onchange = () => {
             if (status.state === 'granted') {
-              fetchWeatherFromLocation();
+              fetchWeatherFromLocation(false);
             } else if (status.state === 'denied') {
               setWeatherStatus('denied');
             }
@@ -284,24 +354,28 @@ export function DashboardPage() {
           </h1>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-          {weatherStatus === 'denied' && (
-            <button
-              onClick={fetchWeatherFromLocation}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            >
-              <MapPin className="w-3.5 h-3.5" />
-              <span>{t.dashboard.enableWeather}</span>
-            </button>
-          )}
-          <button
-            onClick={() => navigate('chat')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-medium transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
-          >
-            <MessageCircleHeart className="w-4 h-4" />
-            <span>{t.dashboard.openPrivateChat}</span>
-          </button>
-        </div>
+        {(weatherStatus === 'denied' || ENABLE_PRIVATE_CHAT) && (
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+            {weatherStatus === 'denied' && (
+              <button
+                onClick={() => fetchWeatherFromLocation(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>{t.dashboard.enableWeather}</span>
+              </button>
+            )}
+            {ENABLE_PRIVATE_CHAT && (
+              <button
+                onClick={() => navigate('chat')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-medium transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
+              >
+                <MessageCircleHeart className="w-4 h-4" />
+                <span>{t.dashboard.openPrivateChat}</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Partner Pairing Banner (Only if 2nd partner hasn't joined yet) */}
@@ -485,7 +559,7 @@ export function DashboardPage() {
             </div>
             {!weather && weatherStatus !== 'loading' && (
               <button
-                onClick={fetchWeatherFromLocation}
+                onClick={() => fetchWeatherFromLocation(true)}
                 className="text-xs font-semibold text-[var(--accent-primary)] hover:underline"
               >
                 {t.dashboard.loadWeather}

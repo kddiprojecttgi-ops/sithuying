@@ -471,6 +471,142 @@ app.post('/api/auth/recovery-phrase', requireCsrfHeader, requireAuth, (req: Auth
   res.json({ ok: true });
 });
 
+function handleLocalDeleteAccount(req: AuthedRequest, res: Response): void {
+  const userId = req.userId!;
+  const mediaPathsToUnlink = new Set<string>();
+  const affectedCoupleIdsToNotify: string[] = [];
+  const coupleDirsToCleanup: string[] = [];
+
+  const collectMediaRel = (raw: string | null | undefined) => {
+    if (!raw || typeof raw !== 'string') return;
+    let cleaned = raw.trim();
+    if (cleaned.startsWith('/api/media/')) {
+      cleaned = cleaned.slice('/api/media/'.length);
+    }
+    if (!cleaned || cleaned.startsWith('/src/') || cleaned.startsWith('http') || cleaned.includes('..')) return;
+    mediaPathsToUnlink.add(cleaned);
+  };
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const profileRow = db.prepare(`SELECT avatar_url FROM profiles WHERE id = ?`).get(userId) as
+      | { avatar_url?: string | null }
+      | undefined;
+    collectMediaRel(profileRow?.avatar_url);
+
+    const relatedCouples = db
+      .prepare(
+        `SELECT DISTINCT c.id, c.created_by
+         FROM couples c
+         LEFT JOIN couple_members cm ON cm.couple_id = c.id
+         WHERE c.created_by = ? OR cm.user_id = ?`
+      )
+      .all(userId, userId) as Array<{ id: string; created_by: string }>;
+
+    for (const c of relatedCouples) {
+      const otherActive = db
+        .prepare(
+          `SELECT user_id FROM couple_members
+           WHERE couple_id = ? AND status = 'active' AND user_id != ?
+           ORDER BY joined_at ASC LIMIT 1`
+        )
+        .get(c.id, userId) as { user_id: string } | undefined;
+
+      if (otherActive) {
+        if (c.created_by === userId) {
+          db.prepare(`UPDATE couples SET created_by = ? WHERE id = ?`).run(otherActive.user_id, c.id);
+        }
+
+        const userMsgs = db
+          .prepare(`SELECT media_path FROM messages WHERE couple_id = ? AND sender_id = ? AND media_path IS NOT NULL`)
+          .all(c.id, userId) as Array<{ media_path: string }>;
+        for (const m of userMsgs) collectMediaRel(m.media_path);
+
+        const userPhotos = db
+          .prepare(`SELECT storage_path FROM couple_photos WHERE couple_id = ? AND uploaded_by = ?`)
+          .all(c.id, userId) as Array<{ storage_path: string }>;
+        for (const p of userPhotos) collectMediaRel(p.storage_path);
+
+        db.prepare(`DELETE FROM messages WHERE couple_id = ? AND sender_id = ?`).run(c.id, userId);
+        db.prepare(`DELETE FROM couple_photos WHERE couple_id = ? AND uploaded_by = ?`).run(c.id, userId);
+        db.prepare(`DELETE FROM love_letters WHERE couple_id = ? AND author_id = ?`).run(c.id, userId);
+        db.prepare(`DELETE FROM secret_notes WHERE couple_id = ? AND author_id = ?`).run(c.id, userId);
+        db.prepare(`DELETE FROM birthday_reminders WHERE couple_id = ? AND created_by = ?`).run(c.id, userId);
+        db.prepare(`DELETE FROM anniversary_events WHERE couple_id = ? AND created_by = ?`).run(c.id, userId);
+        db.prepare(`DELETE FROM todos WHERE couple_id = ? AND created_by = ?`).run(c.id, userId);
+        db.prepare(`DELETE FROM bucket_list WHERE couple_id = ? AND created_by = ?`).run(c.id, userId);
+        db.prepare(`DELETE FROM relationship_checkins WHERE couple_id = ? AND user_id = ?`).run(c.id, userId);
+        db.prepare(`DELETE FROM couple_moods WHERE couple_id = ? AND user_id = ?`).run(c.id, userId);
+        db.prepare(`DELETE FROM invitations WHERE couple_id = ? AND created_by = ?`).run(c.id, userId);
+        db.prepare(`DELETE FROM notifications WHERE couple_id = ? AND (sender_id = ? OR recipient_id = ?)`).run(
+          c.id,
+          userId,
+          userId
+        );
+        db.prepare(`DELETE FROM couple_members WHERE couple_id = ? AND user_id = ?`).run(c.id, userId);
+        affectedCoupleIdsToNotify.push(c.id);
+      } else {
+        const allMsgs = db
+          .prepare(`SELECT media_path FROM messages WHERE couple_id = ? AND media_path IS NOT NULL`)
+          .all(c.id) as Array<{ media_path: string }>;
+        for (const m of allMsgs) collectMediaRel(m.media_path);
+
+        const allPhotos = db
+          .prepare(`SELECT storage_path FROM couple_photos WHERE couple_id = ?`)
+          .all(c.id) as Array<{ storage_path: string }>;
+        for (const p of allPhotos) collectMediaRel(p.storage_path);
+
+        coupleDirsToCleanup.push(c.id);
+        db.prepare(`DELETE FROM couples WHERE id = ?`).run(c.id);
+      }
+    }
+
+    db.prepare(`DELETE FROM notifications WHERE sender_id = ? OR recipient_id = ?`).run(userId, userId);
+    db.prepare(`DELETE FROM profiles WHERE id = ?`).run(userId);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to delete account permanently.' });
+    return;
+  }
+
+  for (const rel of mediaPathsToUnlink) {
+    const resolved = path.resolve(UPLOADS_DIR, rel);
+    if (resolved.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(resolved)) {
+      try {
+        fs.unlinkSync(resolved);
+      } catch {
+        // ignore file cleanup failure
+      }
+    }
+  }
+
+  for (const cid of coupleDirsToCleanup) {
+    const dir = path.resolve(UPLOADS_DIR, cid);
+    if (dir.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(dir)) {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // ignore directory cleanup failure
+      }
+    }
+  }
+
+  for (const cid of affectedCoupleIdsToNotify) {
+    broadcastToCouple(cid, 'sync:couple', {}, userId);
+    broadcastToCouple(cid, 'sync:messages', {}, userId);
+    broadcastToCouple(cid, 'sync:memories', {}, userId);
+    broadcastToCouple(cid, 'sync:letters', {}, userId);
+    broadcastToCouple(cid, 'sync:notes', {}, userId);
+  }
+
+  clearSessionCookie(req, res);
+  res.json({ ok: true });
+}
+
+app.delete('/api/account', requireCsrfHeader, requireAuth, handleLocalDeleteAccount);
+app.post('/api/account/delete', requireCsrfHeader, requireAuth, handleLocalDeleteAccount);
+
 // ============================================================================
 // PROFILE & SETTINGS
 // ============================================================================
@@ -1741,6 +1877,164 @@ app.post('/api/supabase/pair/leave', requireCsrfHeader, async (req, res) => {
   await supabaseAdmin.from('user_presence').update({ couple_id: null }).eq('user_id', caller.id);
   clearSessionCookie(req, res);
   res.json({ ok: true });
+});
+
+app.post('/api/supabase/account/delete', requireCsrfHeader, async (req, res) => {
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Supabase service-role client is not configured on the server.' });
+    return;
+  }
+  const caller = await verifySupabaseCaller(req);
+  if (!caller) {
+    res.status(401).json({ error: 'Valid Supabase authentication token required.' });
+    return;
+  }
+
+  try {
+    const storagePaths = new Set<string>();
+    const collectPath = (raw: string | null | undefined) => {
+      if (!raw || typeof raw !== 'string') return;
+      let cleaned = raw.trim();
+      const signMarker = '/storage/v1/object/sign/couple-media/';
+      if (cleaned.includes(signMarker)) {
+        cleaned = cleaned.split(signMarker)[1]?.split('?')[0] || '';
+      }
+      if (!cleaned || cleaned.startsWith('/src/') || cleaned.startsWith('http') || cleaned.includes('..')) return;
+      storagePaths.add(cleaned);
+    };
+
+    const { data: profileRow } = await supabaseAdmin
+      .from('profiles')
+      .select('avatar_url')
+      .eq('id', caller.id)
+      .maybeSingle();
+    collectPath(profileRow?.avatar_url);
+
+    const { data: createdCouples } = await supabaseAdmin
+      .from('couples')
+      .select('id, created_by')
+      .eq('created_by', caller.id);
+    const { data: memberCouples } = await supabaseAdmin
+      .from('couple_members')
+      .select('couple_id')
+      .eq('user_id', caller.id);
+
+    const coupleIdSet = new Set<string>();
+    for (const c of createdCouples || []) coupleIdSet.add(c.id);
+    for (const m of memberCouples || []) coupleIdSet.add(m.couple_id);
+
+    for (const cid of coupleIdSet) {
+      const { data: coupleRow } = await supabaseAdmin
+        .from('couples')
+        .select('id, created_by')
+        .eq('id', cid)
+        .maybeSingle();
+
+      const { data: otherActiveRows } = await supabaseAdmin
+        .from('couple_members')
+        .select('user_id')
+        .eq('couple_id', cid)
+        .eq('status', 'active')
+        .neq('user_id', caller.id)
+        .order('joined_at', { ascending: true })
+        .limit(1);
+
+      const otherActiveId = otherActiveRows?.[0]?.user_id;
+
+      if (otherActiveId) {
+        if (coupleRow?.created_by === caller.id) {
+          await supabaseAdmin.from('couples').update({ created_by: otherActiveId }).eq('id', cid);
+        }
+
+        const { data: userMsgs } = await supabaseAdmin
+          .from('messages')
+          .select('media_path')
+          .eq('couple_id', cid)
+          .eq('sender_id', caller.id)
+          .not('media_path', 'is', null);
+        for (const m of userMsgs || []) collectPath(m.media_path);
+
+        const { data: userPhotos } = await supabaseAdmin
+          .from('couple_photos')
+          .select('storage_path')
+          .eq('couple_id', cid)
+          .eq('uploaded_by', caller.id);
+        for (const p of userPhotos || []) collectPath(p.storage_path);
+
+        await supabaseAdmin.from('messages').delete().eq('couple_id', cid).eq('sender_id', caller.id);
+        await supabaseAdmin.from('couple_photos').delete().eq('couple_id', cid).eq('uploaded_by', caller.id);
+        await supabaseAdmin.from('love_letters').delete().eq('couple_id', cid).eq('author_id', caller.id);
+        await supabaseAdmin.from('secret_notes').delete().eq('couple_id', cid).eq('author_id', caller.id);
+        await supabaseAdmin.from('birthday_reminders').delete().eq('couple_id', cid).eq('created_by', caller.id);
+        await supabaseAdmin.from('anniversary_events').delete().eq('couple_id', cid).eq('created_by', caller.id);
+        await supabaseAdmin.from('todos').delete().eq('couple_id', cid).eq('created_by', caller.id);
+        await supabaseAdmin.from('bucket_list').delete().eq('couple_id', cid).eq('created_by', caller.id);
+        await supabaseAdmin.from('relationship_checkins').delete().eq('couple_id', cid).eq('user_id', caller.id);
+        await supabaseAdmin.from('couple_moods').delete().eq('couple_id', cid).eq('user_id', caller.id);
+        await supabaseAdmin.from('invitations').delete().eq('couple_id', cid).eq('created_by', caller.id);
+        await supabaseAdmin
+          .from('notifications')
+          .delete()
+          .eq('couple_id', cid)
+          .or(`sender_id.eq.${caller.id},recipient_id.eq.${caller.id}`);
+        await supabaseAdmin.from('couple_members').delete().eq('couple_id', cid).eq('user_id', caller.id);
+      } else {
+        const { data: allMsgs } = await supabaseAdmin
+          .from('messages')
+          .select('media_path')
+          .eq('couple_id', cid)
+          .not('media_path', 'is', null);
+        for (const m of allMsgs || []) collectPath(m.media_path);
+
+        const { data: allPhotos } = await supabaseAdmin
+          .from('couple_photos')
+          .select('storage_path')
+          .eq('couple_id', cid);
+        for (const p of allPhotos || []) collectPath(p.storage_path);
+
+        const { data: listed } = await supabaseAdmin.storage.from('couple-media').list(cid, { limit: 1000 });
+        for (const obj of listed || []) {
+          if (obj.name) storagePaths.add(`${cid}/${obj.name}`);
+        }
+
+        await supabaseAdmin.from('couples').delete().eq('id', cid);
+      }
+    }
+
+    const pathList = Array.from(storagePaths);
+    for (let i = 0; i < pathList.length; i += 100) {
+      const batch = pathList.slice(i, i + 100);
+      if (batch.length > 0) {
+        await supabaseAdmin.storage.from('couple-media').remove(batch);
+      }
+    }
+
+    await supabaseAdmin
+      .from('notifications')
+      .delete()
+      .or(`sender_id.eq.${caller.id},recipient_id.eq.${caller.id}`);
+    await supabaseAdmin.from('message_reactions').delete().eq('user_id', caller.id);
+    await supabaseAdmin.from('message_reads').delete().eq('user_id', caller.id);
+    await supabaseAdmin.from('user_presence').delete().eq('user_id', caller.id);
+    await supabaseAdmin.from('user_settings').delete().eq('user_id', caller.id);
+
+    const { error: profDelErr } = await supabaseAdmin.from('profiles').delete().eq('id', caller.id);
+    if (profDelErr) {
+      res.status(500).json({ error: profDelErr.message });
+      return;
+    }
+
+    const { error: authDelErr } = await supabaseAdmin.auth.admin.deleteUser(caller.id);
+    if (authDelErr) {
+      res.status(500).json({ error: authDelErr.message });
+      return;
+    }
+
+    clearSessionCookie(req, res);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to delete account permanently.' });
+  }
 });
 
 app.post('/api/supabase/media/signed-url', requireCsrfHeader, async (req, res) => {

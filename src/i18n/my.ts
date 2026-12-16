@@ -647,5 +647,15 @@ export const my: TranslationSchema = {
     confirmLeaveBtn: 'ထွက်ရန် အတည်ပြုသည်',
     leftSpaceToast: 'စုံတွဲနေရာမှ ထွက်ခွာပြီးပါပြီ',
     leaveError: 'စုံတွဲနေရာမှ ထွက်၍မရပါ',
+    deleteAccountTitle: 'အကောင့်ကို အပြီးတိုင် ဖျက်သိမ်းမည်',
+    deleteAccountDesc:
+      'သင်၏ အကောင့်၊ ပရိုဖိုင်၊ စကားပြောမှတ်တမ်းများ (Chat records)၊ တင်ထားသော ဓာတ်ပုံများ၊ အချစ်စာများ၊ လျှို့ဝှက်မှတ်စုများနှင့် သက်ဆိုင်ရာ Data အားလုံးကို Database မှ အပြီးတိုင် ဖျက်ပစ်ပါမည်။ ပြန်လည်ရယူနိုင်မည် မဟုတ်ပါ။',
+    deleteAccountBtn: 'အကောင့်ဖျက်မည်',
+    deleteConfirmLabel: 'အပြီးတိုင်ဖျက်ရန် DELETE ဟု ရိုက်ထည့်ပါ',
+    deleteConfirmPlaceholder: 'DELETE',
+    confirmDeleteBtn: 'အကောင့်ကို အပြီးတိုင် ဖျက်သိမ်းမည်',
+    deletingAccountBtn: 'အကောင့်ဖျက်နေပါသည်...',
+    deletedAccountToast: 'သင့်အကောင့်နှင့် သက်ဆိုင်ရာ Data အားလုံးကို Database မှ အပြီးတိုင် ဖျက်ပြီးပါပြီ။',
+    deleteAccountError: 'အကောင့်ကို အပြီးတိုင် ဖျက်၍မရပါ။',
   },
 };

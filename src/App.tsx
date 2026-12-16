@@ -1,6 +1,7 @@
 import { AppShell } from './components/AppShell';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { UniverseProvider, useUniverse } from './context/UniverseContext';
+import { ENABLE_PRIVATE_CHAT } from './lib/features';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
 import { BucketListPage } from './pages/BucketListPage';
 import { CalendarPage } from './pages/CalendarPage';
@@ -57,7 +58,7 @@ function UniverseRouter() {
   const renderPage = () => {
     switch (route) {
       case 'chat':
-        return <ChatPage />;
+        return ENABLE_PRIVATE_CHAT ? <ChatPage /> : <DashboardPage />;
       case 'memories':
         return <MemoriesPage />;
       case 'letters':

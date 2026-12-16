@@ -22,6 +22,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useUniverse } from '../context/UniverseContext';
 import { formatDateTimeLocalized, formatTemplate } from '../i18n';
 import { api } from '../lib/api';
+import { ENABLE_PRIVATE_CHAT } from '../lib/features';
 import type { AppRoute } from '../types/app';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
@@ -57,7 +58,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const primaryNav: NavItem[] = [
     { route: 'dashboard', label: t.nav.home, icon: Home },
-    { route: 'chat', label: t.nav.privateChat, shortLabel: t.nav.chatShort, icon: MessageCircleHeart },
+    ...(ENABLE_PRIVATE_CHAT
+      ? [{ route: 'chat' as AppRoute, label: t.nav.privateChat, shortLabel: t.nav.chatShort, icon: MessageCircleHeart }]
+      : []),
     { route: 'memories', label: t.nav.memories, icon: ImageIcon },
     { route: 'letters', label: t.nav.loveLetters, shortLabel: t.nav.lettersShort, icon: Mail },
     { route: 'calendar', label: t.nav.calendar, icon: CalendarDays },
@@ -294,7 +297,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="font-medium truncate">
               {formatTemplate(t.shell.onlineTogetherBanner, { name: partnerName || t.common.partner })}
             </span>
-            {route !== 'chat' && (
+            {ENABLE_PRIVATE_CHAT && route !== 'chat' && (
               <button
                 onClick={() => navigate('chat')}
                 className="font-semibold underline underline-offset-4 whitespace-nowrap shrink-0"
@@ -334,7 +337,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             onClick={() => setMoreOpen(true)}
             className={`flex flex-col items-center justify-center h-full min-h-[44px] px-1 transition-colors ${
-              secondaryNav.some((s) => s.route === route) || route === 'calendar'
+              secondaryNav.some((s) => s.route === route) || primaryNav.slice(4).some((p) => p.route === route)
                 ? 'text-[var(--accent-primary)]'
                 : 'text-[var(--text-secondary)]'
             }`}
@@ -371,7 +374,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
-              {[primaryNav[4], ...secondaryNav].map((item) => {
+              {[...primaryNav.slice(4), ...secondaryNav].map((item) => {
                 const Icon = item.icon;
                 const active = route === item.route;
                 return (

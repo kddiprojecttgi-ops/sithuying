@@ -651,6 +651,16 @@ export const en = {
     confirmLeaveBtn: 'Confirm Leave',
     leftSpaceToast: 'You left the couple space',
     leaveError: 'Could not leave couple space',
+    deleteAccountTitle: 'Delete Account Permanently',
+    deleteAccountDesc:
+      'Permanently delete your account, profile, chat messages, uploaded photos, love letters, secret notes, and personal records from the database. This action cannot be undone.',
+    deleteAccountBtn: 'Delete Account',
+    deleteConfirmLabel: 'Type DELETE to confirm permanent deletion',
+    deleteConfirmPlaceholder: 'DELETE',
+    confirmDeleteBtn: 'Permanently Delete Account',
+    deletingAccountBtn: 'Deleting Account...',
+    deletedAccountToast: 'Your account and all associated data have been permanently deleted.',
+    deleteAccountError: 'Could not delete account permanently.',
   },
 } as const;
 
