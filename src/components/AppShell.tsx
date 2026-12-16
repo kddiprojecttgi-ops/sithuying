@@ -1,0 +1,401 @@
+import React, { useState } from 'react';
+import {
+  Bell,
+  CalendarDays,
+  CheckSquare,
+  Compass,
+  Heart,
+  Home,
+  Image as ImageIcon,
+  Lock,
+  Mail,
+  MessageCircleHeart,
+  MoreHorizontal,
+  Settings,
+  Sparkles,
+  Sun,
+  Moon,
+  X,
+  Cake,
+} from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
+import { useUniverse } from '../context/UniverseContext';
+import { formatDateTimeLocalized, formatTemplate } from '../i18n';
+import { api } from '../lib/api';
+import type { AppRoute } from '../types/app';
+import { LanguageSwitcher } from './LanguageSwitcher';
+
+interface NavItem {
+  route: AppRoute;
+  label: string;
+  shortLabel?: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const { language, t } = useLanguage();
+  const {
+    user,
+    couple,
+    partner,
+    partnerOnline,
+    onlineTogether,
+    route,
+    navigate,
+    settings,
+    setSessionBundle,
+    applyThemeLocally,
+    unreadNotifications,
+    notifications,
+    markNotificationsRead,
+    pushToast,
+  } = useUniverse();
+
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [sendingAffection, setSendingAffection] = useState(false);
+
+  const primaryNav: NavItem[] = [
+    { route: 'dashboard', label: t.nav.home, icon: Home },
+    { route: 'chat', label: t.nav.privateChat, shortLabel: t.nav.chatShort, icon: MessageCircleHeart },
+    { route: 'memories', label: t.nav.memories, icon: ImageIcon },
+    { route: 'letters', label: t.nav.loveLetters, shortLabel: t.nav.lettersShort, icon: Mail },
+    { route: 'calendar', label: t.nav.calendar, icon: CalendarDays },
+  ];
+
+  const secondaryNav: NavItem[] = [
+    { route: 'notes', label: t.nav.secretNotes, icon: Lock },
+    { route: 'milestones', label: t.nav.milestones, icon: Cake },
+    { route: 'todos', label: t.nav.sharedTodos, icon: CheckSquare },
+    { route: 'bucket-list', label: t.nav.bucketList, icon: Compass },
+    { route: 'check-in', label: t.nav.checkIn, icon: Sparkles },
+    { route: 'settings', label: t.nav.settings, icon: Settings },
+  ];
+
+  const allNav = [...primaryNav, ...secondaryNav];
+
+  const toggleDark = async () => {
+    if (!settings) return;
+    const nextDark = !settings.dark_mode;
+    applyThemeLocally(settings.theme_preset, nextDark);
+    try {
+      const updated = await api.updateSettings({
+        theme_preset: settings.theme_preset,
+        dark_mode: nextDark,
+        notifications_enabled: settings.notifications_enabled,
+        sound_enabled: settings.sound_enabled,
+      });
+      setSessionBundle(updated);
+    } catch {
+      // revert silently if offline
+    }
+  };
+
+  const handleQuickHug = async () => {
+    if (sendingAffection) return;
+    setSendingAffection(true);
+    try {
+      await api.sendAffection('virtual_hug');
+      pushToast({
+        title: t.shell.virtualHugSentTitle,
+        body: partner
+          ? formatTemplate(t.shell.virtualHugSentBody, {
+              name: partner.nickname || partner.profile?.display_name || t.common.partner,
+            })
+          : t.shell.virtualHugSavedBody,
+        tone: 'rose',
+      });
+    } catch (err) {
+      pushToast({ title: err instanceof Error ? err.message : t.shell.couldNotSendHug, tone: 'error' });
+    } finally {
+      setSendingAffection(false);
+    }
+  };
+
+  const currentNav = allNav.find((n) => n.route === route);
+  const partnerName = partner?.nickname || partner?.profile?.nickname || partner?.profile?.display_name;
+
+  return (
+    <div className="min-h-dvh flex flex-col lg:flex-row bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Desktop Left Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 border-r border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+        <div className="px-5 pt-6 pb-4 border-b border-[var(--border-hairline)]">
+          <button
+            onClick={() => navigate('dashboard')}
+            className="text-left w-full group focus-visible:outline-none"
+          >
+            <span className="font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)] block truncate">
+              {couple?.name || t.common.appName}
+            </span>
+          </button>
+          <div className="mt-2 flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+            {partner ? (
+              <>
+                <span
+                  className={`inline-block w-2 h-2 rounded-full ${
+                    partnerOnline ? 'bg-emerald-500' : 'bg-[var(--text-muted)]'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="truncate">
+                  {partnerName} · {partnerOnline ? t.shell.onlineNow : t.shell.away}
+                </span>
+              </>
+            ) : (
+              <span>{t.shell.waitingInvite}</span>
+            )}
+          </div>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label={t.nav.workspaceNav}>
+          {allNav.map((item) => {
+            const Icon = item.icon;
+            const active = route === item.route;
+            return (
+              <button
+                key={item.route}
+                onClick={() => navigate(item.route)}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-[var(--border-hairline)] space-y-2.5">
+          <button
+            onClick={handleQuickHug}
+            disabled={sendingAffection}
+            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-medium transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+          >
+            <Heart className="w-4 h-4 shrink-0" />
+            <span>{t.shell.sendVirtualHug}</span>
+          </button>
+
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <button
+              onClick={toggleDark}
+              className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors truncate"
+              aria-label={t.shell.toggleDarkMode}
+            >
+              {settings?.dark_mode ? <Sun className="w-4 h-4 shrink-0" /> : <Moon className="w-4 h-4 shrink-0" />}
+              <span className="truncate">{settings?.dark_mode ? t.shell.lightMode : t.shell.darkMode}</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setNotifOpen((v) => !v);
+                if (!notifOpen && unreadNotifications > 0) void markNotificationsRead();
+              }}
+              className="relative p-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors shrink-0"
+              aria-label={t.shell.notifications}
+            >
+              <Bell className="w-4 h-4" />
+              {unreadNotifications > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--accent-primary)]" />
+              )}
+            </button>
+          </div>
+
+          <div className="flex justify-center pt-0.5">
+            <LanguageSwitcher />
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile Compact Sticky Top Bar (52px + safe-area-inset-top) */}
+      <header className="lg:hidden sticky top-0 z-30 pt-safe border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/90 backdrop-blur-md">
+        <div className="h-[52px] px-4 flex items-center justify-between gap-2">
+          <button
+            onClick={() => navigate('dashboard')}
+            className="flex items-center gap-2 min-w-0 min-h-[44px]"
+          >
+            <span className="font-display text-lg sm:text-xl font-semibold truncate text-[var(--text-primary)]">
+              {currentNav?.label || couple?.name || t.common.appName}
+            </span>
+          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <LanguageSwitcher compact />
+            <button
+              onClick={toggleDark}
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-[var(--text-secondary)]"
+              aria-label={t.shell.toggleDarkMode}
+            >
+              {settings?.dark_mode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+            </button>
+            <button
+              onClick={() => {
+                setNotifOpen((v) => !v);
+                if (!notifOpen && unreadNotifications > 0) void markNotificationsRead();
+              }}
+              className="relative min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-[var(--text-secondary)]"
+              aria-label={t.shell.notifications}
+            >
+              <Bell className="w-5 h-5" />
+              {unreadNotifications > 0 && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--accent-primary)]" />
+              )}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Notification Drawer */}
+      {notifOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/30 backdrop-blur-[2px]" onClick={() => setNotifOpen(false)}>
+          <div
+            className="w-full max-w-sm bg-[var(--bg-surface)] h-full border-l border-[var(--border-hairline)] px-5 pt-safe-5 pb-safe overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-4 border-b border-[var(--border-hairline)]">
+              <h2 className="font-display text-2xl font-semibold">{t.shell.momentsAlerts}</h2>
+              <button
+                onClick={() => setNotifOpen(false)}
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl hover:bg-[var(--bg-subtle)]"
+                aria-label={t.shell.closeNotifications}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-3">
+              {notifications.length === 0 ? (
+                <p className="text-sm text-[var(--text-secondary)] py-8 text-center">
+                  {t.shell.noNotifications}
+                </p>
+              ) : (
+                notifications.map((n) => (
+                  <div
+                    key={n.id}
+                    className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5"
+                  >
+                    <p className="text-sm font-semibold">{n.title}</p>
+                    {n.body && <p className="text-xs text-[var(--text-secondary)] mt-1">{n.body}</p>}
+                    <p className="text-[11px] text-[var(--text-muted)] mt-2 tabular-nums">
+                      {formatDateTimeLocalized(n.created_at, language)}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <main className="flex-1 lg:pl-64 pb-24 lg:pb-10">
+        {onlineTogether && (
+          <div className="border-b border-[var(--border-hairline)] bg-[var(--accent-soft)] px-4 sm:px-8 py-2.5 text-xs sm:text-sm text-[var(--accent-primary)] flex items-center justify-between gap-4">
+            <span className="font-medium truncate">
+              {formatTemplate(t.shell.onlineTogetherBanner, { name: partnerName || t.common.partner })}
+            </span>
+            {route !== 'chat' && (
+              <button
+                onClick={() => navigate('chat')}
+                className="font-semibold underline underline-offset-4 whitespace-nowrap shrink-0"
+              >
+                {t.shell.openChat}
+              </button>
+            )}
+          </div>
+        )}
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-8">{children}</div>
+      </main>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label={t.nav.mobileNav}
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[var(--bg-surface)]/95 backdrop-blur-md border-t border-[var(--border-hairline)] pb-safe"
+      >
+        <div className="grid grid-cols-5 items-center h-14">
+          {primaryNav.slice(0, 4).map((item) => {
+            const Icon = item.icon;
+            const active = route === item.route;
+            return (
+              <button
+                key={item.route}
+                onClick={() => navigate(item.route)}
+                className={`flex flex-col items-center justify-center h-full min-h-[44px] px-1 transition-colors ${
+                  active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                <Icon className="w-5 h-5 shrink-0" />
+                <span className="text-[10px] font-medium mt-0.5 truncate max-w-[68px]">
+                  {item.shortLabel || item.label}
+                </span>
+              </button>
+            );
+          })}
+          <button
+            onClick={() => setMoreOpen(true)}
+            className={`flex flex-col items-center justify-center h-full min-h-[44px] px-1 transition-colors ${
+              secondaryNav.some((s) => s.route === route) || route === 'calendar'
+                ? 'text-[var(--accent-primary)]'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            <MoreHorizontal className="w-5 h-5 shrink-0" />
+            <span className="text-[10px] font-medium mt-0.5 truncate max-w-[68px]">{t.nav.universe}</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* Mobile "Universe" Bottom Sheet for Secondary Pages */}
+      {moreOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-end"
+          onClick={() => setMoreOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-[var(--bg-surface)] border-t border-[var(--border-hairline)] p-5 pb-[calc(env(safe-area-inset-bottom,0px)+2rem)] max-h-[82dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 rounded-full bg-[var(--border-hairline)] mx-auto mb-4" />
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="font-display text-2xl font-semibold">{couple?.name || t.nav.ourUniverse}</h2>
+                <p className="text-xs text-[var(--text-secondary)]">{user?.display_name}</p>
+              </div>
+              <button
+                onClick={() => setMoreOpen(false)}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[var(--bg-subtle)]"
+                aria-label={t.nav.closeMenu}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {[primaryNav[4], ...secondaryNav].map((item) => {
+                const Icon = item.icon;
+                const active = route === item.route;
+                return (
+                  <button
+                    key={item.route}
+                    onClick={() => {
+                      navigate(item.route);
+                      setMoreOpen(false);
+                    }}
+                    className={`flex items-center gap-3 p-3.5 rounded-2xl border text-left min-h-[52px] transition-colors ${
+                      active
+                        ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)]'
+                        : 'bg-[var(--bg-canvas)] border-[var(--border-hairline)] text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Icon className="w-5 h-5 shrink-0" />
+                    <span className="text-sm font-medium truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,17 @@
+{
+  "name": "Our Little Universe",
+  "short_name": "Our Universe",
+  "description": "A private, encrypted sanctuary exclusively for two romantic partners",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d0b10",
+  "theme_color": "#e0567b",
+  "icons": [
+    {
+      "src": "/assets/aistudio/IMG_20261215_174632_317_87b882da.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}

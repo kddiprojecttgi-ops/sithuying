@@ -1,0 +1,6 @@
+{
+  "name": "Our Little Universe",
+  "description": "A private, encrypted sanctuary exclusively for two romantic partners — featuring real-time chat, memories gallery, love letters, shared calendar, and relationship rituals.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

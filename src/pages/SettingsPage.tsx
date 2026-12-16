@@ -1,0 +1,636 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Copy, Languages, LogOut, Moon, Shield, Sun, Unlink, Upload } from 'lucide-react';
+import { AVATAR_PRESETS, THEME_OPTIONS } from '../components/Stickers';
+import { useLanguage } from '../context/LanguageContext';
+import { useUniverse } from '../context/UniverseContext';
+import { formatTemplate, LANGUAGES } from '../i18n';
+import { api } from '../lib/api';
+import type { ThemePreset } from '../types/app';
+
+export function SettingsPage() {
+  const {
+    backendMode,
+    user,
+    couple,
+    partner,
+    settings,
+    setSessionBundle,
+    applyThemeLocally,
+    pushToast,
+  } = useUniverse();
+  const { language, setLanguage, t } = useLanguage();
+
+  const [displayName, setDisplayName] = useState(user?.display_name || '');
+  const [nickname, setNickname] = useState(user?.nickname || '');
+  const [birthday, setBirthday] = useState(user?.birthday || '');
+  const [bio, setBio] = useState(user?.bio || '');
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || AVATAR_PRESETS[0].url);
+
+  const [spaceName, setSpaceName] = useState(couple?.name || '');
+  const [togetherSince, setTogetherSince] = useState(couple?.together_since || '');
+  const [anniversaryDate, setAnniversaryDate] = useState(couple?.anniversary_date || '');
+
+  const [invitations, setInvitations] = useState<
+    Array<{ id: string; code: string; expires_at: string; used_count: number; is_revoked: boolean }>
+  >([]);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newRecoveryPhrase, setNewRecoveryPhrase] = useState('');
+  const [confirmUnpair, setConfirmUnpair] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setDisplayName(user?.display_name || '');
+    setNickname(user?.nickname || '');
+    setBirthday(user?.birthday || '');
+    setBio(user?.bio || '');
+    if (user?.avatar_url) setAvatarUrl(user.avatar_url);
+  }, [user]);
+
+  useEffect(() => {
+    setSpaceName(couple?.name || '');
+    setTogetherSince(couple?.together_since || '');
+    setAnniversaryDate(couple?.anniversary_date || '');
+  }, [couple]);
+
+  const loadInvites = useCallback(async () => {
+    if (!couple) return;
+    try {
+      const list = await api.getInvitations();
+      setInvitations(list);
+    } catch {
+      // silent
+    }
+  }, [couple]);
+
+  useEffect(() => {
+    void loadInvites();
+  }, [loadInvites]);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const bundle = await api.updateProfile({
+        display_name: displayName,
+        nickname: nickname || null,
+        birthday: birthday || null,
+        bio,
+        avatar_url: avatarUrl,
+      });
+      setSessionBundle(bundle);
+      pushToast({ title: t.settings.profileUpdatedToast, tone: 'rose' });
+    } catch (err) {
+      pushToast({ title: err instanceof Error ? err.message : t.settings.profileSaveError, tone: 'error' });
+    }
+  };
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const uploaded = await api.uploadMedia(file);
+      setAvatarUrl(uploaded.signed_url);
+      const bundle = await api.updateProfile({
+        display_name: displayName,
+        nickname: nickname || null,
+        birthday: birthday || null,
+        bio,
+        avatar_url: backendMode === 'supabase' ? uploaded.storage_path : uploaded.signed_url,
+      });
+      setSessionBundle(bundle);
+      pushToast({ title: t.settings.avatarUpdatedToast, tone: 'rose' });
+    } catch (err) {
+      pushToast({ title: err instanceof Error ? err.message : t.settings.avatarUploadError, tone: 'error' });
+    }
+  };
+
+  const handleSaveCouple = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const bundle = await api.updateCouple({
+        name: spaceName,
+        together_since: togetherSince,
+        anniversary_date: anniversaryDate,
+      });
+      setSessionBundle(bundle);
+      pushToast({ title: t.settings.coupleSavedToast, tone: 'rose' });
+    } catch (err) {
+      pushToast({ title: err instanceof Error ? err.message : t.settings.coupleError, tone: 'error' });
+    }
+  };
+
+  const handleThemeChange = async (theme: ThemePreset, dark: boolean) => {
+    applyThemeLocally(theme, dark);
+    try {
+      const bundle = await api.updateSettings({
+        theme_preset: theme,
+        dark_mode: dark,
+        notifications_enabled: settings?.notifications_enabled ?? true,
+        sound_enabled: settings?.sound_enabled ?? true,
+      });
+      setSessionBundle(bundle);
+    } catch {
+      // silent
+    }
+  };
+
+  const handleCreateInvite = async () => {
+    try {
+      await api.createInvitation();
+      await loadInvites();
+      pushToast({ title: t.settings.inviteGeneratedToast });
+    } catch (err) {
+      pushToast({ title: err instanceof Error ? err.message : t.settings.inviteError, tone: 'error' });
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      pushToast({ title: t.settings.passwordUpdatedToast });
+    } catch (err) {
+      pushToast({ title: err instanceof Error ? err.message : t.settings.passwordError, tone: 'error' });
+    }
+  };
+
+  const handleUpdateRecovery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.updateRecoveryPhrase(currentPassword, newRecoveryPhrase);
+      setNewRecoveryPhrase('');
+      pushToast({ title: t.settings.phraseUpdatedToast });
+    } catch (err) {
+      pushToast({ title: err instanceof Error ? err.message : t.settings.phraseError, tone: 'error' });
+    }
+  };
+
+  const handleLeaveSpace = async () => {
+    try {
+      const bundle = await api.leaveCoupleSpace();
+      setConfirmUnpair(false);
+      setSessionBundle(bundle);
+      pushToast({ title: t.settings.leftSpaceToast });
+    } catch (err) {
+      pushToast({ title: err instanceof Error ? err.message : t.settings.leaveError, tone: 'error' });
+    }
+  };
+
+  const handleSignOut = async () => {
+    await api.logout();
+    setSessionBundle({ backendMode, user: null, couple: null, members: [], settings: null });
+  };
+
+  return (
+    <div className="space-y-8 max-w-4xl">
+      <div>
+        <p className="text-xs font-medium text-[var(--accent-primary)]">{t.settings.eyebrow}</p>
+        <h1 className="font-display text-3xl sm:text-4xl font-semibold mt-1">{t.settings.title}</h1>
+      </div>
+
+      {/* Language Selection (English & Burmese only) */}
+      <section className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <Languages className="w-5 h-5 text-[var(--accent-primary)] mt-1 shrink-0" />
+          <div>
+            <h2 className="font-display text-2xl font-semibold">{t.settings.languageTitle}</h2>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">{t.settings.languageSub}</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 sm:w-64 shrink-0">
+          {LANGUAGES.map((opt) => {
+            const active = language === opt.code;
+            return (
+              <button
+                key={opt.code}
+                type="button"
+                onClick={() => setLanguage(opt.code)}
+                aria-pressed={active}
+                className={`px-4 py-2.5 rounded-xl border text-sm font-medium transition-colors min-h-[44px] ${
+                  active
+                    ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
+                }`}
+              >
+                {opt.nativeLabel}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Theme & Dark Mode */}
+      <section className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="font-display text-2xl font-semibold">{t.settings.appearanceTitle}</h2>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">{t.settings.appearanceSub}</p>
+          </div>
+
+          <button
+            onClick={() => handleThemeChange(settings?.theme_preset || 'blush-cream', !settings?.dark_mode)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm font-medium min-h-[44px] self-start"
+          >
+            {settings?.dark_mode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            <span>{settings?.dark_mode ? t.settings.switchToLight : t.settings.switchToDark}</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          {THEME_OPTIONS.map((opt) => {
+            const active = (settings?.theme_preset || 'blush-cream') === opt.id;
+            return (
+              <button
+                key={opt.id}
+                onClick={() => handleThemeChange(opt.id, Boolean(settings?.dark_mode))}
+                className={`rounded-2xl border p-3.5 text-left transition-colors ${
+                  active
+                    ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)]'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 mb-2">
+                  <span className="w-4 h-4 rounded-full border border-black/10" style={{ backgroundColor: opt.swatchLight }} />
+                  <span className="w-4 h-4 rounded-full" style={{ backgroundColor: opt.swatchAccent }} />
+                </div>
+                <p className="text-xs font-semibold truncate">{t.themes[opt.id].name}</p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Profile Customization & Avatars */}
+      <form
+        onSubmit={handleSaveProfile}
+        className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 space-y-5"
+      >
+        <h2 className="font-display text-2xl font-semibold">{t.settings.profileTitle}</h2>
+
+        <div className="flex flex-wrap items-center gap-5">
+          <img
+            src={avatarUrl}
+            alt={t.settings.yourAvatarAlt}
+            referrerPolicy="no-referrer"
+            className="w-20 h-20 rounded-full object-cover border border-[var(--border-hairline)] bg-[var(--bg-subtle)]"
+          />
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {AVATAR_PRESETS.map((preset) => (
+                <button
+                  type="button"
+                  key={preset.url}
+                  onClick={() => setAvatarUrl(preset.url)}
+                  className={`p-1 rounded-full border-2 ${
+                    avatarUrl === preset.url ? 'border-[var(--accent-primary)]' : 'border-transparent'
+                  }`}
+                >
+                  <img
+                    src={preset.url}
+                    alt={t.avatars[preset.id]}
+                    referrerPolicy="no-referrer"
+                    className="w-10 h-10 rounded-full object-cover"
+                  />
+                </button>
+              ))}
+              {couple && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleAvatarUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border-hairline)] text-xs font-medium"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{t.settings.uploadPhoto}</span>
+                  </button>
+                </>
+              )}
+            </div>
+            <p className="text-xs text-[var(--text-muted)]">{t.settings.avatarHint}</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+              {t.settings.displayName}
+            </label>
+            <input
+              type="text"
+              required
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+              {t.settings.coupleNickname}
+            </label>
+            <input
+              type="text"
+              value={nickname}
+              onChange={(e) => setNickname(e.target.value)}
+              placeholder={t.settings.nicknamePlaceholder}
+              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+              {t.settings.birthday}
+            </label>
+            <input
+              type="date"
+              value={birthday}
+              onChange={(e) => setBirthday(e.target.value)}
+              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+            {t.settings.shortBio}
+          </label>
+          <input
+            type="text"
+            value={bio}
+            onChange={(e) => setBio(e.target.value)}
+            placeholder={t.settings.bioPlaceholder}
+            className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+          />
+        </div>
+
+        <button
+          type="submit"
+          className="px-5 py-2.5 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px]"
+        >
+          {t.settings.saveProfile}
+        </button>
+      </form>
+
+      {/* Couple Space Settings & Invitations */}
+      {couple && (
+        <section className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 space-y-6">
+          <form onSubmit={handleSaveCouple} className="space-y-4">
+            <h2 className="font-display text-2xl font-semibold">{t.settings.coupleDetailsTitle}</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                  {t.settings.spaceName}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={spaceName}
+                  onChange={(e) => setSpaceName(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                  {t.settings.togetherSince}
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={togetherSince}
+                  onChange={(e) => setTogetherSince(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                  {t.settings.anniversaryDate}
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={anniversaryDate}
+                  onChange={(e) => setAnniversaryDate(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              className="px-5 py-2.5 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px]"
+            >
+              {t.settings.updateDatesBtn}
+            </button>
+          </form>
+
+          <div className="pt-6 border-t border-[var(--border-hairline)]">
+            <div className="flex items-center justify-between gap-4 mb-3">
+              <div>
+                <h3 className="text-base font-semibold">{t.settings.pairingInvitesTitle}</h3>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  {partner
+                    ? formatTemplate(t.settings.pairedWith, {
+                        name: partner.profile?.display_name || t.common.partner,
+                      })
+                    : t.settings.generateSingleUse}
+                </p>
+              </div>
+              {!partner && (
+                <button
+                  onClick={handleCreateInvite}
+                  className="px-4 py-2 rounded-xl border border-[var(--border-hairline)] text-xs font-semibold"
+                >
+                  {t.settings.newInviteCode}
+                </button>
+              )}
+            </div>
+
+            {invitations.length > 0 && (
+              <div className="space-y-2">
+                {invitations.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 py-3 flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <span className="font-mono-tabular text-sm font-semibold">{inv.code}</span>
+                      <span className="ml-3 text-xs text-[var(--text-secondary)]">
+                        {inv.used_count > 0
+                          ? t.settings.statusUsed
+                          : inv.is_revoked
+                            ? t.settings.statusRevoked
+                            : t.settings.statusActive}
+                      </span>
+                    </div>
+                    {!inv.is_revoked && inv.used_count === 0 && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={async () => {
+                            await navigator.clipboard.writeText(inv.code);
+                            setCopiedCode(inv.code);
+                            window.setTimeout(() => setCopiedCode(null), 1500);
+                          }}
+                          className="text-xs font-medium text-[var(--accent-primary)] inline-flex items-center gap-1"
+                        >
+                          {copiedCode === inv.code ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{copiedCode === inv.code ? t.common.copied : t.common.copy}</span>
+                        </button>
+                        <button
+                          onClick={async () => {
+                            await api.revokeInvitation(inv.id);
+                            await loadInvites();
+                          }}
+                          className="text-xs text-rose-600 hover:underline"
+                        >
+                          {t.settings.revoke}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Security, Account Recovery & Backend Info */}
+      <section className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 space-y-6">
+        <div className="flex items-center gap-2">
+          <Shield className="w-5 h-5 text-[var(--accent-primary)]" />
+          <h2 className="font-display text-2xl font-semibold">{t.settings.securityTitle}</h2>
+        </div>
+
+        <form onSubmit={handleChangePassword} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+              {t.settings.currentPassword}
+            </label>
+            <input
+              type="password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+              {t.settings.newPassword}
+            </label>
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] text-sm font-semibold min-h-[44px]"
+          >
+            {t.settings.updatePasswordBtn}
+          </button>
+        </form>
+
+        {backendMode === 'local-server' && (
+          <form onSubmit={handleUpdateRecovery} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                {t.settings.updatePhraseLabel}
+              </label>
+              <input
+                type="text"
+                required
+                minLength={6}
+                value={newRecoveryPhrase}
+                onChange={(e) => setNewRecoveryPhrase(e.target.value)}
+                placeholder={t.settings.newPhrasePlaceholder}
+                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] text-sm font-semibold min-h-[44px]"
+            >
+              {t.settings.updatePhraseBtn}
+            </button>
+          </form>
+        )}
+
+        <div className="pt-4 border-t border-[var(--border-hairline)] text-xs text-[var(--text-secondary)]">
+          <p className="font-semibold text-[var(--text-primary)]">
+            {t.settings.activeBackendLabel}{' '}
+            {backendMode === 'supabase' ? t.settings.backendSupabase : t.settings.backendLocal}
+          </p>
+          {backendMode === 'local-server' && (
+            <p className="mt-1 leading-relaxed">
+              {t.settings.supabaseHintPrefix} <code className="font-mono-tabular">VITE_SUPABASE_URL</code>{' '}
+              {t.settings.supabaseHintAnd} <code className="font-mono-tabular">VITE_SUPABASE_ANON_KEY</code>{' '}
+              {t.settings.supabaseHintMid} <code className="font-mono-tabular">supabase/schema.sql</code>{' '}
+              {t.settings.supabaseHintSuffix}
+            </p>
+          )}
+        </div>
+
+        {/* Unpair & Sign Out */}
+        <div className="pt-4 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-4">
+          {couple && (
+            <div>
+              {!confirmUnpair ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmUnpair(true)}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-300 text-rose-600 text-xs font-semibold min-h-[44px]"
+                >
+                  <Unlink className="w-4 h-4" />
+                  <span>{t.settings.unpairBtn}</span>
+                </button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-rose-600 font-medium">{t.settings.leaveConfirmQuestion}</span>
+                  <button
+                    type="button"
+                    onClick={handleLeaveSpace}
+                    className="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold"
+                  >
+                    {t.settings.confirmLeaveBtn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmUnpair(false)}
+                    className="px-3 py-2 rounded-xl border border-[var(--border-hairline)] text-xs"
+                  >
+                    {t.common.cancel}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm font-medium min-h-[44px]"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>{t.common.signOut}</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
