@@ -276,6 +276,7 @@ export const en = {
     checkingSky: 'Checking local sky...',
     allowLocation: 'Allow location for live weather',
     loadWeather: 'Load',
+    weatherUnavailable: 'Could not load weather right now — tap Load to retry',
     moodBoardTitle: 'Daily Mood Board',
     moodBoardSub: 'Share how your heart feels right now — updates live for your partner.',
     moodNotSet: 'Not set yet',

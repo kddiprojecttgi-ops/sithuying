@@ -70,7 +70,19 @@ export function DashboardPage() {
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
 
-  const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
+  const [weather, setWeather] = useState<WeatherSnapshot | null>(() => {
+    try {
+      const raw = localStorage.getItem('olu_weather_cache');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { snapshot: WeatherSnapshot; savedAt: number };
+      if (parsed?.snapshot && Date.now() - parsed.savedAt < 15 * 60 * 1000) {
+        return parsed.snapshot;
+      }
+    } catch {
+      // ignore storage read errors
+    }
+    return null;
+  });
   const [weatherStatus, setWeatherStatus] = useState<'idle' | 'loading' | 'denied' | 'error'>('idle');
   const [hugRipple, setHugRipple] = useState(false);
   const [sendingAction, setSendingAction] = useState<'virtual_hug' | 'miss_you' | null>(null);
@@ -110,25 +122,70 @@ export function DashboardPage() {
       return;
     }
     setWeatherStatus('loading');
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
+
+    const handlePosition = async (pos: GeolocationPosition) => {
+      try {
+        const data = await api.getWeather(pos.coords.latitude, pos.coords.longitude);
+        setWeather(data);
+        setWeatherStatus('idle');
         try {
-          const data = await api.getWeather(pos.coords.latitude, pos.coords.longitude);
-          setWeather(data);
-          setWeatherStatus('idle');
+          localStorage.setItem('olu_weather_cache', JSON.stringify({ snapshot: data, savedAt: Date.now() }));
         } catch {
-          setWeatherStatus('error');
+          // ignore storage quota errors
         }
+      } catch {
+        setWeatherStatus('error');
+      }
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      handlePosition,
+      (geoErr) => {
+        // Code 1 = PERMISSION_DENIED; Codes 2/3 = POSITION_UNAVAILABLE / TIMEOUT
+        if (geoErr.code === 1) {
+          setWeatherStatus('denied');
+          return;
+        }
+        // Retry once using any cached OS location on iOS/mobile when fresh fix times out
+        navigator.geolocation.getCurrentPosition(
+          handlePosition,
+          (retryErr) => {
+            setWeatherStatus(retryErr.code === 1 ? 'denied' : 'error');
+          },
+          { enableHighAccuracy: false, timeout: 15000, maximumAge: Infinity }
+        );
       },
-      () => {
-        setWeatherStatus('denied');
-      },
-      { timeout: 6000 }
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 }
     );
   }, []);
 
   useEffect(() => {
     fetchWeatherFromLocation();
+
+    let permStatus: PermissionStatus | null = null;
+    let active = true;
+    if ('permissions' in navigator && typeof navigator.permissions.query === 'function') {
+      navigator.permissions
+        .query({ name: 'geolocation' as PermissionName })
+        .then((status) => {
+          if (!active) return;
+          permStatus = status;
+          status.onchange = () => {
+            if (status.state === 'granted') {
+              fetchWeatherFromLocation();
+            } else if (status.state === 'denied') {
+              setWeatherStatus('denied');
+            }
+          };
+        })
+        .catch(() => {
+          // Safari/iOS older WebViews may not support permissions.query for geolocation
+        });
+    }
+    return () => {
+      active = false;
+      if (permStatus) permStatus.onchange = null;
+    };
   }, [fetchWeatherFromLocation]);
 
   const daysTogether = useMemo(
@@ -420,7 +477,9 @@ export function DashboardPage() {
                     ? t.dashboard.liveWeatherReading
                     : weatherStatus === 'loading'
                       ? t.dashboard.checkingSky
-                      : t.dashboard.allowLocation}
+                      : weatherStatus === 'error'
+                        ? t.dashboard.weatherUnavailable
+                        : t.dashboard.allowLocation}
                 </p>
               </div>
             </div>

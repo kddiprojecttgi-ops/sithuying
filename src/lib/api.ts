@@ -568,7 +568,29 @@ export const api = {
   },
 
   async getWeather(lat: number, lon: number): Promise<WeatherSnapshot> {
-    return requestJson<WeatherSnapshot>(`/api/weather?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+    try {
+      return await requestJson<WeatherSnapshot>(
+        `/api/weather?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`
+      );
+    } catch {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(
+        lat.toFixed(4)
+      )}&longitude=${encodeURIComponent(lon.toFixed(4))}&current=temperature_2m,weather_code`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Weather service unavailable.');
+      const data = (await res.json()) as {
+        current?: { temperature_2m?: number; weather_code?: number };
+      };
+      const temp = data.current?.temperature_2m;
+      const code = data.current?.weather_code ?? 0;
+      if (typeof temp !== 'number') throw new Error('Weather data incomplete.');
+      return {
+        temperatureC: Math.round(temp),
+        condition: 'Calm skies',
+        locationLabel: 'Your Sky',
+        code,
+      };
+    }
   },
 
   async getMessages(): Promise<ChatMessage[]> {

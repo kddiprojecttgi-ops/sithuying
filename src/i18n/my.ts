@@ -272,6 +272,7 @@ export const my: TranslationSchema = {
     checkingSky: 'ရာသီဥတု စစ်ဆေးနေသည်...',
     allowLocation: 'ရာသီဥတုကြည့်ရန် တည်နေရာခွင့်ပြုပါ',
     loadWeather: 'ကြည့်မည်',
+    weatherUnavailable: 'ရာသီဥတု အချက်အလက် မရနိုင်သေးပါ — ထပ်မံစစ်ဆေးပါ',
     moodBoardTitle: 'နေ့စဉ် ခံစားချက်မှတ်တမ်း',
     moodBoardSub: 'အခုသင့်စိတ်ခံစားချက်ကို မျှဝေပါ — ချစ်သူဘက်မှာ ချက်ချင်းမြင်ရပါမည်။',
     moodNotSet: 'မသတ်မှတ်ရသေးပါ',
