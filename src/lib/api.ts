@@ -1008,6 +1008,11 @@ export const api = {
               title: `${senderLabel} left you a note`,
               body: payload.title,
             });
+            void this.notifyPartnerPush({
+              title: `${senderLabel} left you a note`,
+              body: payload.title,
+              tag: `olu-note-${Date.now()}`,
+            });
           }
         } catch {
           // non-blocking notification insert
@@ -1371,12 +1376,69 @@ export const api = {
         title,
         body,
       });
+      void this.notifyPartnerPush({
+        title,
+        body,
+        tag: `olu-${type}-${Date.now()}`,
+      });
       return { title, body };
     }
     return requestJson<{ title: string; body: string }>('/api/notifications/action', {
       method: 'POST',
       body: JSON.stringify({ type }),
     });
+  },
+
+  async notifyPartnerPush(payload: { title: string; body?: string; tag?: string }): Promise<void> {
+    try {
+      const token = await getSupabaseAccessToken();
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+      await fetch('/api/push/notify-partner', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      // Non-blocking best-effort background push
+    }
+  },
+
+  async sendTestPushNotification(payload: {
+    title: string;
+    body: string;
+    delayMs?: number;
+  }): Promise<{ ok: boolean; scheduled?: boolean; sent?: number }> {
+    const token = await getSupabaseAccessToken();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    const res = await fetch('/api/push/test', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      ok?: boolean;
+      scheduled?: boolean;
+      sent?: number;
+    };
+    if (!res.ok) {
+      throw new Error(data.error || `Request failed (${res.status})`);
+    }
+    return { ok: Boolean(data.ok), scheduled: data.scheduled, sent: data.sent };
   },
 
   async markNotificationsRead(): Promise<void> {

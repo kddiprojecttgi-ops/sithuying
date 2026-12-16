@@ -46,3 +46,30 @@ export async function verifySupabaseCaller(req: Request): Promise<User | null> {
   if (error || !data.user) return null;
   return data.user;
 }
+
+export async function verifySupabaseBearerWithRls(
+  req: Request
+): Promise<{ user: User; rlsClient: SupabaseClient } | null> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
+
+  const url = (resolvedSupabaseUrl || process.env.VITE_SUPABASE_URL || '').trim();
+  const anonKey = (process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  if (!url || (!anonKey && !serviceRoleKey)) return null;
+
+  const client = createClient(url, anonKey || serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+    global: {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  });
+
+  const { data, error } = await client.auth.getUser(token);
+  if (error || !data.user) return null;
+  return { user: data.user, rlsClient: client };
+}
+

@@ -5,7 +5,13 @@ import { useLanguage } from '../context/LanguageContext';
 import { useUniverse } from '../context/UniverseContext';
 import { formatTemplate, LANGUAGES } from '../i18n';
 import { api } from '../lib/api';
-import { isIosBrowser, isStandalonePwa, showSystemNotification } from '../lib/notifications';
+import {
+  isIosBrowser,
+  isStandalonePwa,
+  showSystemNotification,
+  syncWebPushSubscription,
+  unsubscribeWebPush,
+} from '../lib/notifications';
 import type { ThemePreset } from '../types/app';
 
 export function SettingsPage() {
@@ -155,6 +161,11 @@ export function SettingsPage() {
         sound_enabled: settings.sound_enabled,
       });
       setSessionBundle(bundle);
+      if (nextEnabled) {
+        await syncWebPushSubscription();
+      } else {
+        await unsubscribeWebPush();
+      }
     } catch {
       // silent
     }
@@ -176,6 +187,7 @@ export function SettingsPage() {
           // silent
         }
       }
+      await syncWebPushSubscription();
       await showSystemNotification({
         title: t.settings.notifTestTitle,
         body: t.settings.notifTestBody,
@@ -187,7 +199,33 @@ export function SettingsPage() {
     }
   };
 
-  const handleSendTestNotification = async () => {
+  const handleSendTestNotification = async (delayMs = 0) => {
+    await syncWebPushSubscription();
+    try {
+      await api.sendTestPushNotification({
+        title: t.settings.notifTestTitle,
+        body: t.settings.notifTestBody,
+        delayMs,
+      });
+      pushToast({
+        title: delayMs > 0 ? t.settings.notifTestBgScheduledToast : t.settings.notifTestSentToast,
+        tone: 'rose',
+      });
+      return;
+    } catch {
+      if (delayMs > 0) {
+        window.setTimeout(() => {
+          void showSystemNotification({
+            title: t.settings.notifTestTitle,
+            body: t.settings.notifTestBody,
+            tag: `olu-test-${Date.now()}`,
+          });
+        }, delayMs);
+        pushToast({ title: t.settings.notifTestBgScheduledToast, tone: 'rose' });
+        return;
+      }
+    }
+
     const ok = await showSystemNotification({
       title: t.settings.notifTestTitle,
       body: t.settings.notifTestBody,
@@ -339,10 +377,17 @@ export function SettingsPage() {
               <>
                 <button
                   type="button"
-                  onClick={handleSendTestNotification}
+                  onClick={() => void handleSendTestNotification(0)}
                   className="px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-xs font-semibold min-h-[44px] whitespace-nowrap"
                 >
                   {t.settings.notifTestBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSendTestNotification(5000)}
+                  className="px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-subtle)] text-xs font-semibold min-h-[44px] whitespace-nowrap"
+                >
+                  {t.settings.notifTestBgBtn}
                 </button>
                 {settings && (
                   <button

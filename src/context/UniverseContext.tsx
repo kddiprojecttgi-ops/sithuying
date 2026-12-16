@@ -6,6 +6,7 @@ import {
   registerNotificationServiceWorker,
   requestSystemNotificationPermission,
   showSystemNotification,
+  syncWebPushSubscription,
   type SystemNotificationPermission,
 } from '../lib/notifications';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
@@ -102,6 +103,13 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  useEffect(() => {
+    if (!user) return;
+    if (systemNotifPermission === 'granted' && settings?.notifications_enabled !== false) {
+      void syncWebPushSubscription();
+    }
+  }, [settings?.notifications_enabled, systemNotifPermission, user]);
+
   const fireSystemAlert = useCallback((payload: { title: string; body?: string; tag?: string }) => {
     if (settingsRef.current?.notifications_enabled === false) return;
     if (getNotificationPermission() !== 'granted') return;
@@ -111,6 +119,9 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
   const enableSystemNotifications = useCallback(async () => {
     const perm = await requestSystemNotificationPermission();
     setSystemNotifPermission(perm);
+    if (perm === 'granted') {
+      await syncWebPushSubscription();
+    }
     return perm;
   }, []);
 
@@ -230,6 +241,14 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
       seenNotificationIdsRef.current = null;
       return;
     }
+    if (isSupabaseConfigured && partner) {
+      const senderLabel = user.nickname || user.display_name || 'Your partner';
+      void api.notifyPartnerPush({
+        title: `${senderLabel} is online right now`,
+        body: 'Tap to open Our Little Universe together.',
+        tag: 'olu-partner-online',
+      });
+    }
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         void loadPresenceAndNotifications();
@@ -243,7 +262,7 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.clearInterval(timer);
     };
-  }, [couple, loadPresenceAndNotifications, user]);
+  }, [couple, loadPresenceAndNotifications, partner, user]);
 
   // Real-Time Transport: Supabase Realtime OR Local WebSocket
   useEffect(() => {

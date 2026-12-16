@@ -19,7 +19,19 @@ import {
   verifySecret,
   verifySessionToken,
 } from './server/security.ts';
-import { isSupabaseAdminConfigured, supabaseAdmin, verifySupabaseCaller } from './server/supabaseAdmin.ts';
+import {
+  isSupabaseAdminConfigured,
+  supabaseAdmin,
+  verifySupabaseBearerWithRls,
+  verifySupabaseCaller,
+} from './server/supabaseAdmin.ts';
+import {
+  getVapidPublicKey,
+  removeAllPushSubscriptionsForUser,
+  removePushSubscription,
+  savePushSubscription,
+  sendPushToUser,
+} from './server/webPush.ts';
 
 initDatabase();
 
@@ -54,6 +66,7 @@ const upload = multer({
 // Active WebSocket connections mapped by coupleId -> Map<userId, Set<WebSocket>>
 const wsClientsByCouple = new Map<string, Map<string, Set<WebSocket>>>();
 const wsUserMap = new WeakMap<WebSocket, { userId: string; coupleId: string | null }>();
+const lastOnlinePushAt = new Map<string, number>();
 
 function getActiveCoupleIdForUser(userId: string): string | null {
   const row = db
@@ -562,6 +575,7 @@ function handleLocalDeleteAccount(req: AuthedRequest, res: Response): void {
     }
 
     db.prepare(`DELETE FROM notifications WHERE sender_id = ? OR recipient_id = ?`).run(userId, userId);
+    db.prepare(`DELETE FROM push_subscriptions WHERE user_id = ?`).run(userId);
     db.prepare(`DELETE FROM profiles WHERE id = ?`).run(userId);
     db.exec('COMMIT');
   } catch (err) {
@@ -1362,6 +1376,11 @@ app.post('/api/notes', requireCsrfHeader, requireAuth, requireCouple, (req: Auth
         { id: notifId, type: 'system', title: notifTitle, body: title, senderId: req.userId! },
         req.userId!
       );
+      void sendPushToUser(partner.user_id, {
+        title: notifTitle,
+        body: title,
+        tag: `olu-note-${notifId}`,
+      });
     }
   }
 
@@ -1671,6 +1690,11 @@ app.post('/api/notifications/action', requireCsrfHeader, requireAuth, requireCou
     { id, type: actionType, title, body, senderId: req.userId! },
     req.userId!
   );
+  void sendPushToUser(partner.user_id, {
+    title,
+    body,
+    tag: `olu-${actionType}-${id}`,
+  });
   res.status(201).json({ id, title, body });
 });
 
@@ -2058,6 +2082,7 @@ app.post('/api/supabase/account/delete', requireCsrfHeader, async (req, res) => 
       return;
     }
 
+    removeAllPushSubscriptionsForUser(caller.id);
     clearSessionCookie(req, res);
     res.json({ ok: true });
   } catch (err) {
@@ -2165,7 +2190,187 @@ app.post('/api/supabase/affection', requireCsrfHeader, async (req, res) => {
     res.status(500).json({ error: error.message });
     return;
   }
+  void sendPushToUser(partner.user_id, {
+    title,
+    body,
+    tag: `olu-${actionType}-${Date.now()}`,
+  });
   res.status(201).json({ title, body });
+});
+
+// ============================================================================
+// BACKGROUND WEB PUSH ROUTES (VAPID — Works for Local Server & Supabase)
+// ============================================================================
+async function resolvePushCaller(req: Request): Promise<
+  | { mode: 'local'; userId: string; coupleId: string | null }
+  | { mode: 'supabase'; userId: string; rlsClient: NonNullable<Awaited<ReturnType<typeof verifySupabaseBearerWithRls>>>['rlsClient'] }
+  | null
+> {
+  const cookies = parseCookieHeader(req.headers.cookie);
+  const localUid = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+  if (localUid) {
+    const exists = db.prepare(`SELECT id FROM profiles WHERE id = ?`).get(localUid);
+    if (exists) {
+      return { mode: 'local', userId: localUid, coupleId: getActiveCoupleIdForUser(localUid) };
+    }
+  }
+  const supa = await verifySupabaseBearerWithRls(req);
+  if (supa) {
+    return { mode: 'supabase', userId: supa.user.id, rlsClient: supa.rlsClient };
+  }
+  return null;
+}
+
+app.get('/api/push/public-key', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ publicKey: getVapidPublicKey() });
+});
+
+app.post('/api/push/subscribe', requireCsrfHeader, async (req, res) => {
+  const caller = await resolvePushCaller(req);
+  if (!caller) {
+    res.status(401).json({ error: 'Authentication required to enable background push.' });
+    return;
+  }
+
+  const sub = req.body?.subscription as
+    | { endpoint?: string; keys?: { p256dh?: string; auth?: string } }
+    | undefined;
+  const endpoint = typeof sub?.endpoint === 'string' ? sub.endpoint.trim() : '';
+  const p256dh = typeof sub?.keys?.p256dh === 'string' ? sub.keys.p256dh.trim() : '';
+  const auth = typeof sub?.keys?.auth === 'string' ? sub.keys.auth.trim() : '';
+
+  if (!endpoint.startsWith('https://') || !p256dh || !auth) {
+    res.status(400).json({ error: 'Invalid Web Push subscription payload.' });
+    return;
+  }
+
+  let coupleId: string | null = caller.mode === 'local' ? caller.coupleId : null;
+  if (caller.mode === 'supabase') {
+    const { data: membership } = await caller.rlsClient
+      .from('couple_members')
+      .select('couple_id')
+      .eq('user_id', caller.userId)
+      .eq('status', 'active')
+      .maybeSingle();
+    coupleId = (membership?.couple_id as string) || null;
+  }
+
+  savePushSubscription({
+    userId: caller.userId,
+    coupleId,
+    endpoint,
+    p256dh,
+    auth,
+    userAgent: sanitizeText(req.headers['user-agent'], 200),
+  });
+  res.json({ ok: true });
+});
+
+app.post('/api/push/unsubscribe', requireCsrfHeader, async (req, res) => {
+  const caller = await resolvePushCaller(req);
+  if (!caller) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+  const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : undefined;
+  removePushSubscription(caller.userId, endpoint);
+  res.json({ ok: true });
+});
+
+app.post('/api/push/notify-partner', requireCsrfHeader, async (req, res) => {
+  const caller = await resolvePushCaller(req);
+  if (!caller) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+
+  const title = sanitizeText(req.body?.title, 160);
+  const body = sanitizeText(req.body?.body, 300);
+  const tag = sanitizeText(req.body?.tag, 80) || 'our-little-universe';
+  if (!title) {
+    res.status(400).json({ error: 'Notification title is required.' });
+    return;
+  }
+
+  let partnerUserId: string | null = null;
+  if (caller.mode === 'local') {
+    if (!caller.coupleId) {
+      res.status(403).json({ error: 'Couple space required.' });
+      return;
+    }
+    const partner = db
+      .prepare(`SELECT user_id FROM couple_members WHERE couple_id = ? AND user_id != ? AND status = 'active' LIMIT 1`)
+      .get(caller.coupleId, caller.userId) as { user_id: string } | undefined;
+    partnerUserId = partner?.user_id || null;
+  } else {
+    const { data: membership } = await caller.rlsClient
+      .from('couple_members')
+      .select('couple_id')
+      .eq('user_id', caller.userId)
+      .eq('status', 'active')
+      .maybeSingle();
+    if (!membership?.couple_id) {
+      res.status(403).json({ error: 'Couple space required.' });
+      return;
+    }
+    const { data: partnerRow } = await caller.rlsClient
+      .from('couple_members')
+      .select('user_id')
+      .eq('couple_id', membership.couple_id)
+      .neq('user_id', caller.userId)
+      .eq('status', 'active')
+      .maybeSingle();
+    partnerUserId = (partnerRow?.user_id as string) || null;
+  }
+
+  if (!partnerUserId) {
+    res.json({ ok: true, sent: 0 });
+    return;
+  }
+
+  if (tag === 'olu-partner-online') {
+    const last = lastOnlinePushAt.get(caller.userId) || 0;
+    if (Date.now() - last < 45_000) {
+      res.json({ ok: true, sent: 0, throttled: true });
+      return;
+    }
+    lastOnlinePushAt.set(caller.userId, Date.now());
+  }
+
+  const result = await sendPushToUser(partnerUserId, { title, body, tag });
+  res.json({ ok: true, ...result });
+});
+
+app.post('/api/push/test', requireCsrfHeader, async (req, res) => {
+  const caller = await resolvePushCaller(req);
+  if (!caller) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+  const title = sanitizeText(req.body?.title, 160) || 'Our Little Universe';
+  const body = sanitizeText(req.body?.body, 300) || 'Background system notification test.';
+  const delayMs = Math.min(5000, Math.max(0, Number(req.body?.delayMs) || 0));
+
+  const subRow = db
+    .prepare(`SELECT COUNT(*) AS cnt FROM push_subscriptions WHERE user_id = ?`)
+    .get(caller.userId) as { cnt: number };
+
+  if (subRow.cnt === 0) {
+    res.status(404).json({ error: 'No background push subscription registered on this device yet.' });
+    return;
+  }
+
+  if (delayMs > 0) {
+    setTimeout(() => {
+      void sendPushToUser(caller.userId, { title, body, tag: `olu-test-${Date.now()}` });
+    }, delayMs);
+    res.json({ ok: true, scheduled: true, subscriptionCount: subRow.cnt });
+    return;
+  }
+
+  const result = await sendPushToUser(caller.userId, { title, body, tag: `olu-test-${Date.now()}` });
+  res.json({ ok: true, ...result, subscriptionCount: subRow.cnt });
 });
 
 // ============================================================================
@@ -2256,6 +2461,26 @@ async function startServer(): Promise<void> {
         isOnline: true,
         onlineTogether: onlineCount >= 2,
       });
+
+      const lastPush = lastOnlinePushAt.get(userId) || 0;
+      if (Date.now() - lastPush > 45_000) {
+        lastOnlinePushAt.set(userId, Date.now());
+        const partner = db
+          .prepare(`SELECT user_id FROM couple_members WHERE couple_id = ? AND user_id != ? AND status = 'active' LIMIT 1`)
+          .get(coupleId, userId) as { user_id: string } | undefined;
+        if (partner) {
+          const sender = db.prepare(`SELECT display_name, nickname FROM profiles WHERE id = ?`).get(userId) as {
+            display_name: string;
+            nickname: string | null;
+          } | undefined;
+          const senderLabel = sender?.nickname || sender?.display_name || 'Your partner';
+          void sendPushToUser(partner.user_id, {
+            title: `${senderLabel} is online right now`,
+            body: 'Tap to open Our Little Universe together.',
+            tag: 'olu-partner-online',
+          });
+        }
+      }
     }
 
     ws.on('message', (raw) => {
