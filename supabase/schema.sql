@@ -399,7 +399,7 @@ BEGIN
   INSERT INTO public.couple_members (couple_id, user_id, role, status)
   VALUES (new_couple_id, caller_id, 'creator', 'active');
 
-  invite_code := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8));
+  invite_code := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 4) || '-' || substr(replace(gen_random_uuid()::text, '-', ''), 5, 4));
 
   INSERT INTO public.invitations (couple_id, code, created_by, expires_at)
   VALUES (new_couple_id, invite_code, caller_id, now() + interval '7 days');
@@ -432,7 +432,7 @@ BEGIN
 
   SELECT * INTO inv_record
   FROM public.invitations
-  WHERE code = upper(trim(invite_code_input))
+  WHERE replace(upper(code), '-', '') = replace(upper(trim(invite_code_input)), '-', '')
     AND is_revoked = false
     AND used_count < max_uses
     AND expires_at > now()

@@ -45,21 +45,31 @@ async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T
 async function requestSupabaseServer<T>(url: string, body: unknown): Promise<T | null> {
   const accessToken = await getSupabaseAccessToken();
   if (!accessToken) return null;
-  const res = await fetch(url, {
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'XMLHttpRequest',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    // Static/offline host unreachable for optional Express helper -> fall back to Postgres RPC/RLS
+    return null;
+  }
   if (res.status === 503) {
     // Backend service-role not configured; allow caller to fall back to Postgres RPC / RLS
     return null;
   }
   const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
+  if ((res.status === 404 || res.status === 405) && !data.error) {
+    // Static/no-backend host without Express /api/supabase/* routes -> fall back to Postgres RPC / RLS
+    return null;
+  }
   if (!res.ok) {
     throw new Error(data.error || `Server request failed (${res.status})`);
   }
@@ -473,6 +483,7 @@ export const api = {
     theme_preset: ThemePreset;
     emblem_url?: string;
   }): Promise<{ session: SessionBundle; inviteCode: string }> {
+    await ensurePublicConfig();
     if (isSupabaseConfigured && supabase) {
       const serverRes = await requestSupabaseServer<{ couple_id: string; invite_code: string }>(
         '/api/supabase/pair/create',
@@ -500,17 +511,32 @@ export const api = {
   },
 
   async joinCoupleSpace(code: string): Promise<SessionBundle> {
+    await ensurePublicConfig();
     if (isSupabaseConfigured && supabase) {
       const serverRes = await requestSupabaseServer<{ couple_id: string }>('/api/supabase/pair/join', { code });
       if (serverRes) {
         return this.getSession();
       }
 
-      const { error } = await supabase.rpc('join_couple_with_invite', {
-        invite_code_input: code,
-      });
-      if (error) throw new Error(error.message);
-      return this.getSession();
+      const raw = code.trim().toUpperCase().replace(/\s+/g, '');
+      const stripped = raw.replace(/-/g, '');
+      const hyphenated = stripped.length === 8 ? `${stripped.slice(0, 4)}-${stripped.slice(4)}` : raw;
+      const candidates = Array.from(new Set([raw, hyphenated, stripped].filter(Boolean)));
+
+      let lastError: string | null = null;
+      for (const candidate of candidates) {
+        const { error } = await supabase.rpc('join_couple_with_invite', {
+          invite_code_input: candidate,
+        });
+        if (!error) {
+          return this.getSession();
+        }
+        lastError = error.message;
+        if (!lastError.toLowerCase().includes('invalid, expired')) {
+          throw new Error(lastError);
+        }
+      }
+      throw new Error(lastError || 'Invalid, expired, or already-used invitation code.');
     }
     return requestJson<SessionBundle>('/api/couple/join', {
       method: 'POST',
@@ -519,6 +545,7 @@ export const api = {
   },
 
   async leaveCoupleSpace(): Promise<SessionBundle> {
+    await ensurePublicConfig();
     if (isSupabaseConfigured && supabase) {
       const serverRes = await requestSupabaseServer<{ ok: boolean }>('/api/supabase/pair/leave', {});
       if (serverRes) {

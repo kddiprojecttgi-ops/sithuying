@@ -1769,10 +1769,12 @@ app.post('/api/supabase/pair/join', requireCsrfHeader, async (req, res) => {
   }
 
   const rawCode = sanitizeText(req.body?.code, 24).toUpperCase().replace(/\s+/g, '');
+  const strippedCode = rawCode.replace(/-/g, '');
   const normalizedCode =
-    rawCode.includes('-') || rawCode.length !== 8 ? rawCode : `${rawCode.slice(0, 4)}-${rawCode.slice(4)}`;
+    strippedCode.length === 8 ? `${strippedCode.slice(0, 4)}-${strippedCode.slice(4)}` : rawCode;
+  const candidateCodes = Array.from(new Set([rawCode, normalizedCode, strippedCode].filter(Boolean)));
 
-  if (!normalizedCode || normalizedCode.length < 6) {
+  if (!normalizedCode || strippedCode.length < 6) {
     res.status(400).json({ error: 'Please enter a valid invitation code.' });
     return;
   }
@@ -1792,7 +1794,7 @@ app.post('/api/supabase/pair/join', requireCsrfHeader, async (req, res) => {
   const { data: inv } = await supabaseAdmin
     .from('invitations')
     .select('*')
-    .eq('code', normalizedCode)
+    .in('code', candidateCodes)
     .eq('is_revoked', false)
     .lt('used_count', 1)
     .gt('expires_at', new Date().toISOString())
