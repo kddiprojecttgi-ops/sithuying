@@ -983,6 +983,36 @@ export const api = {
       const coupleId = await requireSupabaseCoupleId(uid);
       const { error } = await supabase.from('secret_notes').insert({ couple_id: coupleId, author_id: uid, ...payload });
       if (error) throw new Error(error.message);
+
+      if (!payload.reveal_after) {
+        try {
+          const { data: partner } = await supabase
+            .from('couple_members')
+            .select('user_id')
+            .eq('couple_id', coupleId)
+            .neq('user_id', uid)
+            .eq('status', 'active')
+            .maybeSingle();
+          if (partner) {
+            const { data: sender } = await supabase
+              .from('profiles')
+              .select('display_name, nickname')
+              .eq('id', uid)
+              .maybeSingle();
+            const senderLabel = sender?.nickname || sender?.display_name || 'Your partner';
+            await supabase.from('notifications').insert({
+              couple_id: coupleId,
+              recipient_id: partner.user_id,
+              sender_id: uid,
+              type: 'system',
+              title: `${senderLabel} left you a note`,
+              body: payload.title,
+            });
+          }
+        } catch {
+          // non-blocking notification insert
+        }
+      }
       return;
     }
     await requestJson('/api/notes', { method: 'POST', body: JSON.stringify(payload) });
@@ -1322,7 +1352,13 @@ export const api = {
         .eq('status', 'active')
         .maybeSingle();
       if (!partner) throw new Error('Invite your partner first so they can receive your affection!');
-      const title = type === 'virtual_hug' ? 'Warm virtual hug sent' : 'Thinking of you';
+      const { data: sender } = await supabase
+        .from('profiles')
+        .select('display_name, nickname')
+        .eq('id', uid)
+        .maybeSingle();
+      const senderLabel = sender?.nickname || sender?.display_name || 'Your partner';
+      const title = type === 'virtual_hug' ? `${senderLabel} sent you a warm hug` : `${senderLabel} is missing you`;
       const body =
         type === 'virtual_hug'
           ? 'Wrapping you in a quiet, warm embrace across the distance.'

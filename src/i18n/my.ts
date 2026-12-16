@@ -77,6 +77,14 @@ export const my: TranslationSchema = {
     openChat: 'စကားပြောခန်းဖွင့်မည်',
     onlineTogetherToastTitle: '{{name}} အခုသင်နဲ့အတူ အွန်လိုင်းရှိနေပါပြီ',
     onlineTogetherToastBody: 'နှစ်ယောက်စလုံး Our Little Universe ထဲမှာ အတူရှိနေကြပါသည်။',
+    enableSystemAlertsTitle: 'စက်ပစ္စည်း System Notification များ',
+    enableSystemAlertsDesc:
+      'ချစ်သူ အွန်လိုင်းတက်လာချိန်၊ Virtual Hug သို့မဟုတ် I Miss You ပို့ချိန်တွင် Windows၊ Android နှင့် iOS system notification ပါ တက်စေရန် ခွင့်ပြုပါ။',
+    enableSystemAlertsBtn: 'System Notification ခွင့်ပြုမည်',
+    systemAlertsBlocked:
+      'Browser သို့မဟုတ် စက်ပစ္စည်း ဆက်တင်တွင် Notification ပိတ်ထားပါသည်။ System Notification ရရှိရန် ဤဝဘ်ဆိုက်အတွက် Notification ခွင့်ပြုပေးပါ။',
+    systemAlertsIosHint:
+      'iPhone/iPad တွင် Home Screen shortcut မှတစ်ဆင့် အရင်ဖွင့်ပြီးမှ System Notification ခွင့်ပြုမည်ကို နှိပ်ပါ။',
   },
   themes: {
     'blush-cream': {
@@ -584,6 +592,22 @@ export const my: TranslationSchema = {
     title: 'ပရိုဖိုင်နှင့် ဆက်တင်',
     languageTitle: 'ဘာသာစကား (Language)',
     languageSub: 'အက်ပ်မျက်နှာပြင်အတွက် English သို့မဟုတ် မြန်မာဘာသာကို ရွေးချယ်ပါ။',
+    notificationsTitle: 'System Notification များ',
+    notificationsSub:
+      'ချစ်သူ အွန်လိုင်းတက်ချိန်၊ Virtual Hug နှင့် I Miss You များအတွက် စက်ပစ္စည်း၏ System Notification ကို လက်ခံရယူပါ။',
+    notifStatusGranted: 'ဤစက်ပစ္စည်းတွင် ဖွင့်ထားပြီး',
+    notifStatusDefault: 'မဖွင့်ရသေးပါ',
+    notifStatusDenied: 'Browser ဆက်တင်တွင် ပိတ်ထားသည်',
+    notifStatusUnsupported: 'ဤ Browser တွင် မပံ့ပိုးပါ',
+    notifEnableBtn: 'System Notification ဖွင့်မည်',
+    notifTestBtn: 'စမ်းသပ် Notification ပို့မည်',
+    notifActiveLabel: 'Notification ဖွင့်ထားသည်',
+    notifPausedLabel: 'Notification ယာယီပိတ်ထားသည်',
+    notifTestTitle: 'Our Little Universe အသိပေးချက် ဖွင့်ပြီးပါပြီ',
+    notifTestBody: 'ချစ်သူ အွန်လိုင်းတက်ချိန်၊ Virtual Hug နှင့် I Miss You များအတွက် System Notification ရရှိပါမည်။',
+    notifEnabledToast: 'System Notification ဖွင့်ပြီးပါပြီ',
+    notifTestSentToast: 'စမ်းသပ် Notification ပို့လိုက်ပါပြီ',
+    notifBlockedToast: 'သင့် Browser သို့မဟုတ် စက်ပစ္စည်း ဆက်တင်တွင် Notification ကို Allow ပေးပါ။',
     appearanceTitle: 'အပြင်အဆင်နှင့် အရောင်စနစ်',
     appearanceSub: 'သင့်အရောင်နှင့် အလင်း/အမှောင် ရွေးချယ်မှုများသည် စက်ပစ္စည်းအားလုံးတွင် တူညီနေပါမည်။',
     switchToLight: 'အလင်းစနစ်သို့ ပြောင်းမည်',

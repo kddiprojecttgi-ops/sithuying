@@ -1339,6 +1339,32 @@ app.post('/api/notes', requireCsrfHeader, requireAuth, requireCouple, (req: Auth
      VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).run(id, req.coupleId!, req.userId!, title, content, isPinned, revealAfter);
   broadcastToCouple(req.coupleId!, 'sync:notes', {});
+
+  if (!revealAfter) {
+    const partner = db
+      .prepare(`SELECT user_id FROM couple_members WHERE couple_id = ? AND user_id != ? AND status = 'active' LIMIT 1`)
+      .get(req.coupleId!, req.userId!) as { user_id: string } | undefined;
+    if (partner) {
+      const sender = db.prepare(`SELECT display_name, nickname FROM profiles WHERE id = ?`).get(req.userId!) as {
+        display_name: string;
+        nickname: string | null;
+      };
+      const senderLabel = sender?.nickname || sender?.display_name || 'Your partner';
+      const notifId = crypto.randomUUID();
+      const notifTitle = `${senderLabel} left you a note`;
+      db.prepare(
+        `INSERT INTO notifications (id, couple_id, recipient_id, sender_id, type, title, body, created_at)
+         VALUES (?, ?, ?, ?, 'system', ?, ?, ?)`
+      ).run(notifId, req.coupleId!, partner.user_id, req.userId!, notifTitle, title, new Date().toISOString());
+      broadcastToCouple(
+        req.coupleId!,
+        'sync:notifications',
+        { id: notifId, type: 'system', title: notifTitle, body: title, senderId: req.userId! },
+        req.userId!
+      );
+    }
+  }
+
   res.status(201).json({ id });
 });
 
@@ -1642,7 +1668,7 @@ app.post('/api/notifications/action', requireCsrfHeader, requireAuth, requireCou
   broadcastToCouple(
     req.coupleId!,
     'sync:notifications',
-    { type: actionType, title, body, senderId: req.userId! },
+    { id, type: actionType, title, body, senderId: req.userId! },
     req.userId!
   );
   res.status(201).json({ id, title, body });

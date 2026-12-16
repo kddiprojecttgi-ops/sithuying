@@ -23,6 +23,7 @@ import { useUniverse } from '../context/UniverseContext';
 import { formatDateTimeLocalized, formatTemplate } from '../i18n';
 import { api } from '../lib/api';
 import { ENABLE_PRIVATE_CHAT } from '../lib/features';
+import { isIosBrowser, isStandalonePwa } from '../lib/notifications';
 import type { AppRoute } from '../types/app';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
@@ -49,6 +50,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     unreadNotifications,
     notifications,
     markNotificationsRead,
+    systemNotifPermission,
+    enableSystemNotifications,
     pushToast,
   } = useUniverse();
 
@@ -267,6 +270,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
             <div className="mt-4 space-y-3">
+              {systemNotifPermission !== 'granted' && systemNotifPermission !== 'unsupported' && (
+                <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--accent-soft)] p-3.5 space-y-2.5">
+                  <div className="flex items-start gap-2.5">
+                    <Bell className="w-4 h-4 text-[var(--accent-primary)] mt-0.5 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[var(--text-primary)]">
+                        {t.shell.enableSystemAlertsTitle}
+                      </p>
+                      <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                        {systemNotifPermission === 'denied'
+                          ? t.shell.systemAlertsBlocked
+                          : isIosBrowser() && !isStandalonePwa()
+                            ? t.shell.systemAlertsIosHint
+                            : t.shell.enableSystemAlertsDesc}
+                      </p>
+                    </div>
+                  </div>
+                  {systemNotifPermission !== 'denied' && (
+                    <button
+                      type="button"
+                      onClick={() => void enableSystemNotifications()}
+                      className="w-full py-2 px-3 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-xs font-semibold transition-colors min-h-[40px]"
+                    >
+                      {t.shell.enableSystemAlertsBtn}
+                    </button>
+                  )}
+                </div>
+              )}
+
               {notifications.length === 0 ? (
                 <p className="text-sm text-[var(--text-secondary)] py-8 text-center">
                   {t.shell.noNotifications}

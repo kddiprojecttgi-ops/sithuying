@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Copy, Languages, LogOut, Moon, Shield, Sun, Trash2, Unlink, Upload } from 'lucide-react';
+import { Bell, Check, Copy, Languages, LogOut, Moon, Shield, Sun, Trash2, Unlink, Upload } from 'lucide-react';
 import { AVATAR_PRESETS, THEME_OPTIONS } from '../components/Stickers';
 import { useLanguage } from '../context/LanguageContext';
 import { useUniverse } from '../context/UniverseContext';
 import { formatTemplate, LANGUAGES } from '../i18n';
 import { api } from '../lib/api';
+import { isIosBrowser, isStandalonePwa, showSystemNotification } from '../lib/notifications';
 import type { ThemePreset } from '../types/app';
 
 export function SettingsPage() {
@@ -16,6 +17,8 @@ export function SettingsPage() {
     settings,
     setSessionBundle,
     applyThemeLocally,
+    systemNotifPermission,
+    enableSystemNotifications,
     pushToast,
   } = useUniverse();
   const { language, setLanguage, t } = useLanguage();
@@ -141,6 +144,62 @@ export function SettingsPage() {
     }
   };
 
+  const handleToggleAccountNotifications = async () => {
+    if (!settings) return;
+    const nextEnabled = !settings.notifications_enabled;
+    try {
+      const bundle = await api.updateSettings({
+        theme_preset: settings.theme_preset,
+        dark_mode: settings.dark_mode,
+        notifications_enabled: nextEnabled,
+        sound_enabled: settings.sound_enabled,
+      });
+      setSessionBundle(bundle);
+    } catch {
+      // silent
+    }
+  };
+
+  const handleEnableSystemNotifications = async () => {
+    const perm = await enableSystemNotifications();
+    if (perm === 'granted') {
+      if (settings && !settings.notifications_enabled) {
+        try {
+          const bundle = await api.updateSettings({
+            theme_preset: settings.theme_preset,
+            dark_mode: settings.dark_mode,
+            notifications_enabled: true,
+            sound_enabled: settings.sound_enabled,
+          });
+          setSessionBundle(bundle);
+        } catch {
+          // silent
+        }
+      }
+      await showSystemNotification({
+        title: t.settings.notifTestTitle,
+        body: t.settings.notifTestBody,
+        tag: 'olu-test',
+      });
+      pushToast({ title: t.settings.notifEnabledToast, tone: 'rose' });
+    } else if (perm === 'denied') {
+      pushToast({ title: t.settings.notifBlockedToast, tone: 'error' });
+    }
+  };
+
+  const handleSendTestNotification = async () => {
+    const ok = await showSystemNotification({
+      title: t.settings.notifTestTitle,
+      body: t.settings.notifTestBody,
+      tag: `olu-test-${Date.now()}`,
+    });
+    if (ok) {
+      pushToast({ title: t.settings.notifTestSentToast, tone: 'rose' });
+    } else {
+      pushToast({ title: t.settings.notifBlockedToast, tone: 'error' });
+    }
+  };
+
   const handleCreateInvite = async () => {
     try {
       await api.createInvitation();
@@ -245,6 +304,71 @@ export function SettingsPage() {
               </button>
             );
           })}
+        </div>
+      </section>
+
+      {/* System Notifications */}
+      <section className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Bell className="w-5 h-5 text-[var(--accent-primary)] mt-1 shrink-0" />
+            <div>
+              <h2 className="font-display text-2xl font-semibold">{t.settings.notificationsTitle}</h2>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                {t.settings.notificationsSub}
+              </p>
+              <p className="text-xs font-medium mt-2 text-[var(--text-primary)]">
+                {systemNotifPermission === 'granted'
+                  ? t.settings.notifStatusGranted
+                  : systemNotifPermission === 'denied'
+                    ? t.settings.notifStatusDenied
+                    : systemNotifPermission === 'unsupported'
+                      ? t.settings.notifStatusUnsupported
+                      : t.settings.notifStatusDefault}
+              </p>
+              {isIosBrowser() && !isStandalonePwa() && systemNotifPermission !== 'granted' && (
+                <p className="text-[11px] text-[var(--text-secondary)] mt-1 leading-relaxed">
+                  {t.shell.systemAlertsIosHint}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {systemNotifPermission === 'granted' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleSendTestNotification}
+                  className="px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-xs font-semibold min-h-[44px] whitespace-nowrap"
+                >
+                  {t.settings.notifTestBtn}
+                </button>
+                {settings && (
+                  <button
+                    type="button"
+                    onClick={handleToggleAccountNotifications}
+                    className={`px-4 py-2.5 rounded-xl border text-xs font-semibold min-h-[44px] whitespace-nowrap ${
+                      settings.notifications_enabled
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {settings.notifications_enabled ? t.settings.notifActiveLabel : t.settings.notifPausedLabel}
+                  </button>
+                )}
+              </>
+            ) : systemNotifPermission !== 'unsupported' ? (
+              <button
+                type="button"
+                disabled={systemNotifPermission === 'denied'}
+                onClick={handleEnableSystemNotifications}
+                className="px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-xs font-semibold min-h-[44px] whitespace-nowrap disabled:opacity-50"
+              >
+                {t.settings.notifEnableBtn}
+              </button>
+            ) : null}
+          </div>
         </div>
       </section>
 

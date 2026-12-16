@@ -75,6 +75,14 @@ export const en = {
     openChat: 'Open Chat',
     onlineTogetherToastTitle: '{{name}} is online with you right now',
     onlineTogetherToastBody: 'You are both inside Our Little Universe together.',
+    enableSystemAlertsTitle: 'System notifications',
+    enableSystemAlertsDesc:
+      'Get Windows, Android & iOS alerts when your partner comes online, sends a Virtual Hug, or sends an I Miss You note.',
+    enableSystemAlertsBtn: 'Allow System Alerts',
+    systemAlertsBlocked:
+      'Notifications are blocked in your browser or device settings. Enable notifications for this site to receive system alerts.',
+    systemAlertsIosHint:
+      'On iPhone/iPad, open this app from your Home Screen shortcut first, then tap Allow System Alerts.',
   },
   themes: {
     'blush-cream': {
@@ -588,6 +596,22 @@ export const en = {
     title: 'Profile & Settings',
     languageTitle: 'Language',
     languageSub: 'Choose English or Burmese (မြန်မာ) for the app interface.',
+    notificationsTitle: 'System Notifications',
+    notificationsSub:
+      'Receive system notifications on your device for partner online status, Virtual Hugs, and I Miss You notes.',
+    notifStatusGranted: 'Enabled on this device',
+    notifStatusDefault: 'Not yet enabled',
+    notifStatusDenied: 'Blocked in browser settings',
+    notifStatusUnsupported: 'Not supported in this browser',
+    notifEnableBtn: 'Enable System Notifications',
+    notifTestBtn: 'Send Test Notification',
+    notifActiveLabel: 'System alerts active',
+    notifPausedLabel: 'System alerts paused',
+    notifTestTitle: 'Our Little Universe alerts are active',
+    notifTestBody: 'You will now receive system notifications for online status, Virtual Hugs, and I Miss You notes.',
+    notifEnabledToast: 'System notifications enabled',
+    notifTestSentToast: 'Test notification sent',
+    notifBlockedToast: 'Please allow notifications in your browser or device settings.',
     appearanceTitle: 'Appearance & Custom Themes',
     appearanceSub: 'Your palette and light/dark preference sync to your account across devices.',
     switchToLight: 'Switch to Light Mode',

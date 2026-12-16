@@ -1,6 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { formatTemplate } from '../i18n';
 import { api } from '../lib/api';
+import {
+  getNotificationPermission,
+  registerNotificationServiceWorker,
+  requestSystemNotificationPermission,
+  showSystemNotification,
+  type SystemNotificationPermission,
+} from '../lib/notifications';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { useLanguage } from './LanguageContext';
 import type {
@@ -42,6 +49,8 @@ interface UniverseContextValue {
   notifications: AppNotification[];
   unreadNotifications: number;
   markNotificationsRead: () => Promise<void>;
+  systemNotifPermission: SystemNotificationPermission;
+  enableSystemNotifications: () => Promise<SystemNotificationPermission>;
   pushToast: (toast: Omit<ToastItem, 'id'>) => void;
   applyThemeLocally: (theme: ThemePreset, dark: boolean) => void;
   syncVersion: Record<string, number>;
@@ -70,10 +79,40 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [syncVersion, setSyncVersion] = useState<Record<string, number>>({});
+  const [systemNotifPermission, setSystemNotifPermission] = useState<SystemNotificationPermission>(() =>
+    getNotificationPermission()
+  );
 
   const wsRef = useRef<WebSocket | null>(null);
   const typingTimerRef = useRef<number | null>(null);
   const prevOnlineTogetherRef = useRef<boolean>(false);
+  const settingsRef = useRef<UserSettings | null>(settings);
+  const seenNotificationIdsRef = useRef<Set<string> | null>(null);
+  const lastOnlineSystemNotifyAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
+  useEffect(() => {
+    const current = getNotificationPermission();
+    setSystemNotifPermission(current);
+    if (current === 'granted') {
+      void registerNotificationServiceWorker();
+    }
+  }, []);
+
+  const fireSystemAlert = useCallback((payload: { title: string; body?: string; tag?: string }) => {
+    if (settingsRef.current?.notifications_enabled === false) return;
+    if (getNotificationPermission() !== 'granted') return;
+    void showSystemNotification(payload);
+  }, []);
+
+  const enableSystemNotifications = useCallback(async () => {
+    const perm = await requestSystemNotificationPermission();
+    setSystemNotifPermission(perm);
+    return perm;
+  }, []);
 
   const pushToast = useCallback((toast: Omit<ToastItem, 'id'>) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -159,14 +198,52 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
       const [pres, notifs] = await Promise.all([api.getPresence(), api.getNotifications()]);
       setPresence(pres);
       setNotifications(notifs);
+
+      if (seenNotificationIdsRef.current === null) {
+        seenNotificationIdsRef.current = new Set(notifs.map((n) => n.id));
+      } else {
+        for (const item of notifs) {
+          if (!seenNotificationIdsRef.current.has(item.id)) {
+            seenNotificationIdsRef.current.add(item.id);
+            if (!item.is_read) {
+              pushToast({ title: item.title, body: item.body, tone: 'rose' });
+              fireSystemAlert({
+                title: item.title,
+                body: item.body,
+                tag: `olu-${item.type}-${item.id}`,
+              });
+            }
+          }
+        }
+      }
     } catch {
       // silent
     }
-  }, [couple, user]);
+  }, [couple, fireSystemAlert, pushToast, user]);
 
   useEffect(() => {
     void loadPresenceAndNotifications();
   }, [loadPresenceAndNotifications]);
+
+  useEffect(() => {
+    if (!user || !couple) {
+      seenNotificationIdsRef.current = null;
+      return;
+    }
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void loadPresenceAndNotifications();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    const timer = window.setInterval(() => {
+      void loadPresenceAndNotifications();
+    }, 20000);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.clearInterval(timer);
+    };
+  }, [couple, loadPresenceAndNotifications, user]);
 
   // Real-Time Transport: Supabase Realtime OR Local WebSocket
   useEffect(() => {
@@ -247,7 +324,16 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
           { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_id=eq.${user.id}` },
           (payload) => {
             const row = payload.new as AppNotification;
+            if (row?.id) {
+              if (!seenNotificationIdsRef.current) seenNotificationIdsRef.current = new Set();
+              seenNotificationIdsRef.current.add(row.id);
+            }
             pushToast({ title: row.title, body: row.body, tone: 'rose' });
+            fireSystemAlert({
+              title: row.title,
+              body: row.body,
+              tag: `olu-${row.type}-${row.id}`,
+            });
             void loadPresenceAndNotifications();
           }
         )
@@ -313,11 +399,22 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
           } else if (msg.event === 'sync:couple') {
             void refreshSession();
           } else if (msg.event === 'sync:notifications') {
+            if (msg.payload?.id) {
+              if (!seenNotificationIdsRef.current) seenNotificationIdsRef.current = new Set();
+              seenNotificationIdsRef.current.add(String(msg.payload.id));
+            }
             if (msg.payload?.title) {
+              const title = String(msg.payload.title);
+              const body = msg.payload.body ? String(msg.payload.body) : undefined;
               pushToast({
-                title: String(msg.payload.title),
-                body: msg.payload.body ? String(msg.payload.body) : undefined,
+                title,
+                body,
                 tone: 'rose',
+              });
+              fireSystemAlert({
+                title,
+                body,
+                tag: `olu-${String(msg.payload.type || 'notif')}-${String(msg.payload.id || Date.now())}`,
               });
             }
             void loadPresenceAndNotifications();
@@ -345,7 +442,7 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
         wsRef.current = null;
       }
     };
-  }, [bumpSync, couple, loadPresenceAndNotifications, members, pushToast, refreshSession, user]);
+  }, [bumpSync, couple, fireSystemAlert, loadPresenceAndNotifications, members, pushToast, refreshSession, user]);
 
   const partnerOnline = useMemo(() => {
     if (!partner) return false;
@@ -357,14 +454,32 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (onlineTogether && !prevOnlineTogetherRef.current && partner) {
       const name = partner.nickname || partner.profile?.nickname || partner.profile?.display_name || t.common.yourPartner;
+      const title = formatTemplate(t.shell.onlineTogetherToastTitle, { name });
+      const body = t.shell.onlineTogetherToastBody;
       pushToast({
-        title: formatTemplate(t.shell.onlineTogetherToastTitle, { name }),
-        body: t.shell.onlineTogetherToastBody,
+        title,
+        body,
         tone: 'rose',
       });
+      if (Date.now() - lastOnlineSystemNotifyAtRef.current > 45_000) {
+        lastOnlineSystemNotifyAtRef.current = Date.now();
+        fireSystemAlert({
+          title,
+          body,
+          tag: 'olu-partner-online',
+        });
+      }
     }
     prevOnlineTogetherRef.current = onlineTogether;
-  }, [onlineTogether, partner, pushToast, t.common.yourPartner, t.shell.onlineTogetherToastBody, t.shell.onlineTogetherToastTitle]);
+  }, [
+    fireSystemAlert,
+    onlineTogether,
+    partner,
+    pushToast,
+    t.common.yourPartner,
+    t.shell.onlineTogetherToastBody,
+    t.shell.onlineTogetherToastTitle,
+  ]);
 
   const sendTyping = useCallback(
     (isTyping: boolean) => {
@@ -424,6 +539,8 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
     notifications,
     unreadNotifications,
     markNotificationsRead,
+    systemNotifPermission,
+    enableSystemNotifications,
     pushToast,
     applyThemeLocally,
     syncVersion,
