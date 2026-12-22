@@ -89,7 +89,7 @@ export function MilestonesPage() {
         </div>
         <button
           onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px] whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl glass-accent text-sm font-semibold min-h-[44px] whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>{t.milestones.addReminder}</span>
@@ -98,7 +98,7 @@ export function MilestonesPage() {
 
       {/* Partner & Anniversary Highlights */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+        <div className="rounded-[30px] glass-surface p-6">
           <CalendarHeart className="w-5 h-5 text-[var(--accent-primary)] mb-3" />
           <p className="text-xs text-[var(--text-secondary)]">{t.milestones.ourAnniversary}</p>
           <p className="font-display text-2xl font-semibold mt-1">{couple?.anniversary_date}</p>
@@ -109,7 +109,7 @@ export function MilestonesPage() {
           </p>
         </div>
 
-        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+        <div className="rounded-[30px] glass-surface p-6">
           <Cake className="w-5 h-5 text-[var(--accent-primary)] mb-3" />
           <p className="text-xs text-[var(--text-secondary)]">
             {formatTemplate(t.milestones.usersBirthday, { name: user?.display_name || t.common.you })}
@@ -122,7 +122,7 @@ export function MilestonesPage() {
           </p>
         </div>
 
-        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+        <div className="rounded-[30px] glass-surface p-6">
           <Cake className="w-5 h-5 text-[var(--accent-primary)] mb-3" />
           <p className="text-xs text-[var(--text-secondary)]">
             {formatTemplate(t.milestones.partnersBirthday, {
@@ -143,7 +143,7 @@ export function MilestonesPage() {
       {showForm && (
         <form
           onSubmit={handleCreate}
-          className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4"
+          className="rounded-[30px] glass-surface p-6 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="font-display text-2xl font-semibold">{t.milestones.formTitle}</h2>
@@ -162,7 +162,7 @@ export function MilestonesPage() {
                 value={personName}
                 onChange={(e) => setPersonName(e.target.value)}
                 placeholder={t.milestones.personPlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
@@ -174,7 +174,7 @@ export function MilestonesPage() {
                 required
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
@@ -186,7 +186,7 @@ export function MilestonesPage() {
                 value={giftIdeas}
                 onChange={(e) => setGiftIdeas(e.target.value)}
                 placeholder={t.milestones.giftPlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
@@ -198,14 +198,14 @@ export function MilestonesPage() {
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={t.milestones.notesPlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
           </div>
           <button
             type="submit"
             disabled={submitting}
-            className="px-5 py-2.5 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px]"
+            className="px-5 py-2.5 rounded-xl glass-accent text-sm font-semibold min-h-[44px]"
           >
             {submitting ? t.milestones.saving : t.milestones.saveReminder}
           </button>
@@ -213,7 +213,7 @@ export function MilestonesPage() {
       )}
 
       {/* Custom Birthday Reminders List */}
-      <section className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+      <section className="rounded-[30px] glass-surface p-6">
         <h2 className="font-display text-2xl font-semibold mb-4">{t.milestones.savedListTitle}</h2>
         {loading ? (
           <p className="text-sm text-[var(--text-secondary)] py-6">{t.milestones.loadingReminders}</p>

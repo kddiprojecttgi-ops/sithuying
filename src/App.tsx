@@ -23,12 +23,12 @@ function UniverseRouter() {
 
   if (loading) {
     return (
-      <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center px-4">
-        <div className="text-center flex flex-col items-center justify-center">
+      <div className="min-h-dvh text-[var(--text-primary)] flex items-center justify-center px-4">
+        <div className="glass-surface rounded-[36px] px-10 py-10 text-center flex flex-col items-center justify-center max-w-xs w-full">
           <img
             src="/assets/aistudio/IMG_20261215_174632_317_87b882da.jpg"
             alt="Our Little Universe Icon"
-            className="w-24 h-24 sm:w-28 sm:h-28 object-cover rounded-3xl shadow-2xl ring-4 ring-[var(--accent-primary)]/30 mb-5 animate-pulse"
+            className="w-24 h-24 sm:w-28 sm:h-28 object-cover rounded-[28px] shadow-2xl ring-4 ring-white/70 dark:ring-pink-300/30 mb-5 animate-pulse"
           />
           <p className="font-display text-3xl font-semibold">{t.common.appName}</p>
           <p className="text-xs text-[var(--text-secondary)] mt-1.5">{t.common.loadingApp}</p>

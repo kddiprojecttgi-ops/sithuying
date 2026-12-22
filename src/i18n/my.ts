@@ -84,12 +84,12 @@ export const my: TranslationSchema = {
     systemAlertsBlocked:
       'Browser သို့မဟုတ် စက်ပစ္စည်း ဆက်တင်တွင် Notification ပိတ်ထားပါသည်။ System Notification ရရှိရန် ဤဝဘ်ဆိုက်အတွက် Notification ခွင့်ပြုပေးပါ။',
     systemAlertsIosHint:
-      'iPhone/iPad တွင် Home Screen shortcut မှတစ်ဆင့် အရင်ဖွင့်ပြီးမှ System Notification ခွင့်ပြုမည်ကို နှိပ်ပါ။',
+      'iPhone/iPad (iOS 16.4+) တွင် Safari Share → Add to Home Screen လုပ်ပြီး Home Screen icon မှ ဖွင့်ကာ ထိုနေရာတွင် Notification ဖွင့်ပေးပါ။',
   },
   themes: {
     'blush-cream': {
-      name: 'Blush Cream',
-      description: 'နွေးထွေးတဲ့ နို့နှစ်ရောင်နှင့် ပန်းရောင်နု',
+      name: 'Pink Glass',
+      description: 'တောက်ပသော ပန်းရောင်နှင့် iOS Liquid Glass',
     },
     'lavender-dusk': {
       name: 'Lavender Dusk',
@@ -610,6 +610,13 @@ export const my: TranslationSchema = {
     notifTestSentToast: 'စမ်းသပ် Notification ပို့လိုက်ပါပြီ',
     notifTestBgScheduledToast: '၅ စက္ကန့်အတွင်း Background Notification ပို့ပါမည် — အခု App ကို ပိတ် သို့မဟုတ် အခြား App ပြောင်းကြည့်နိုင်ပါပြီ။',
     notifBlockedToast: 'သင့် Browser သို့မဟုတ် စက်ပစ္စည်း ဆက်တင်တွင် Notification ကို Allow ပေးပါ။',
+    notifReconnectBtn: 'ဒီဖုန်းကို ပြန်ချိတ်မည်',
+    notifPushReady: 'Background push ချိတ်ဆက်ပြီး ({{count}} device)',
+    notifPushReadyApple: 'Apple iOS background push ချိတ်ဆက်ပြီး ({{count}} device)',
+    notifPushMissing: 'ဤဖုန်းတွင် background push မချိတ်ရသေးပါ။',
+    notifPushSyncedToast: 'ဤဖုန်းအတွက် background notification ကို ပြန်ချိတ်ပြီးပါပြီ။',
+    notifPushSyncError: 'ဤဖုန်းတွင် background push ချိတ်ဆက်မရပါ။',
+    notifPushFailedToast: 'Push ပို့မရပါ — iOS တွင် Home Screen icon ကို အသစ်ပြန်ထည့်ပြီး ပြန်ချိတ်ကြည့်ပါ။',
     appearanceTitle: 'အပြင်အဆင်နှင့် အရောင်စနစ်',
     appearanceSub: 'သင့်အရောင်နှင့် အလင်း/အမှောင် ရွေးချယ်မှုများသည် စက်ပစ္စည်းအားလုံးတွင် တူညီနေပါမည်။',
     switchToLight: 'အလင်းစနစ်သို့ ပြောင်းမည်',

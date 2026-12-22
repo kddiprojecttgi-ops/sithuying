@@ -95,16 +95,54 @@ export function removeAllPushSubscriptionsForUser(userId: string): void {
   db.prepare(`DELETE FROM push_subscriptions WHERE user_id = ?`).run(userId);
 }
 
+export interface PushDeliveryError {
+  statusCode?: number;
+  message: string;
+  isApple: boolean;
+}
+
+export interface PushSendResult {
+  sent: number;
+  failed: number;
+  appleCount: number;
+  errors: PushDeliveryError[];
+}
+
+export function isApplePushEndpoint(endpoint: string): boolean {
+  try {
+    const host = new URL(endpoint).hostname.toLowerCase();
+    return host.endsWith('.push.apple.com') || host === 'web.push.apple.com';
+  } catch {
+    return false;
+  }
+}
+
+export function getPushSubscriptionStats(userId: string): {
+  subscriptionCount: number;
+  appleCount: number;
+  vapidConfigured: boolean;
+} {
+  const rows = db
+    .prepare(`SELECT endpoint FROM push_subscriptions WHERE user_id = ?`)
+    .all(userId) as Array<{ endpoint: string }>;
+  const appleCount = rows.filter((r) => isApplePushEndpoint(r.endpoint)).length;
+  return {
+    subscriptionCount: rows.length,
+    appleCount,
+    vapidConfigured: Boolean(vapidKeys.publicKey && vapidKeys.privateKey),
+  };
+}
+
 export async function sendPushToUser(
   userId: string,
   payload: { title: string; body?: string; tag?: string; url?: string }
-): Promise<{ sent: number; failed: number }> {
+): Promise<PushSendResult> {
   const rows = db
     .prepare(`SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?`)
     .all(userId) as Array<{ id: string; endpoint: string; p256dh: string; auth: string }>;
 
   if (rows.length === 0) {
-    return { sent: 0, failed: 0 };
+    return { sent: 0, failed: 0, appleCount: 0, errors: [] };
   }
 
   const bodyJson = JSON.stringify({
@@ -114,11 +152,18 @@ export async function sendPushToUser(
     url: payload.url || '/',
   });
 
+  // APNs Topic header accepts max 32 base64url-safe chars; omit if non-matching
+  const rawTopic = (payload.tag || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+
   let sent = 0;
   let failed = 0;
+  let appleCount = 0;
+  const errors: PushDeliveryError[] = [];
 
   await Promise.all(
     rows.map(async (sub) => {
+      const isApple = isApplePushEndpoint(sub.endpoint);
+      if (isApple) appleCount += 1;
       try {
         await webpush.sendNotification(
           {
@@ -126,12 +171,19 @@ export async function sendPushToUser(
             keys: { p256dh: sub.p256dh, auth: sub.auth },
           },
           bodyJson,
-          { TTL: 86400, urgency: 'high' }
+          {
+            TTL: 86400,
+            urgency: 'high',
+            ...(rawTopic ? { topic: rawTopic } : {}),
+          }
         );
         sent += 1;
       } catch (err) {
         failed += 1;
-        const statusCode = (err as { statusCode?: number })?.statusCode;
+        const typedErr = err as { statusCode?: number; body?: string; message?: string };
+        const statusCode = typedErr?.statusCode;
+        const message = (typedErr?.body || typedErr?.message || 'Push send failed').toString().slice(0, 180);
+        errors.push({ statusCode, message, isApple });
         if (statusCode === 404 || statusCode === 410) {
           db.prepare(`DELETE FROM push_subscriptions WHERE id = ?`).run(sub.id);
         }
@@ -139,5 +191,5 @@ export async function sendPushToUser(
     })
   );
 
-  return { sent, failed };
+  return { sent, failed, appleCount, errors };
 }

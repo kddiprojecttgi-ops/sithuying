@@ -116,7 +116,7 @@ export function LettersPage() {
   return (
     <div className="space-y-6">
       {/* Editorial Banner */}
-      <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden grid grid-cols-1 md:grid-cols-12 items-stretch">
+      <div className="rounded-[30px] glass-surface overflow-hidden grid grid-cols-1 md:grid-cols-12 items-stretch">
         <div className="md:col-span-7 p-6 sm:p-8 flex flex-col justify-center">
           <p className="text-xs font-medium text-[var(--accent-primary)]">{t.letters.eyebrow}</p>
           <h1 className="font-display text-3xl sm:text-4xl font-semibold mt-1">{t.letters.title}</h1>
@@ -124,7 +124,7 @@ export function LettersPage() {
           <div className="mt-5">
             <button
               onClick={() => setComposing((v) => !v)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px]"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl glass-accent text-sm font-semibold min-h-[44px]"
             >
               <Plus className="w-4 h-4" />
               <span>{t.letters.writeLetter}</span>
@@ -149,8 +149,8 @@ export function LettersPage() {
             onClick={() => setFilter(id)}
             className={`px-3.5 py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[40px] ${
               filter === id
-                ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)]'
-                : 'bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                ? 'glass-accent'
+                : 'bg-[var(--bg-surface)] border border-[var(--border-subtle-line)] text-[var(--text-secondary)]'
             }`}
           >
             {t.letters.categories[id]}
@@ -161,7 +161,7 @@ export function LettersPage() {
       {composing && (
         <form
           onSubmit={handleCreate}
-          className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4"
+          className="rounded-[30px] glass-surface p-6 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="font-display text-2xl font-semibold">{t.letters.composeTitle}</h2>
@@ -178,7 +178,7 @@ export function LettersPage() {
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as LoveLetter['category'])}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               >
                 <option value="open_when">{t.letters.categories.open_when}</option>
                 <option value="anniversary">{t.letters.categories.anniversary}</option>
@@ -194,7 +194,7 @@ export function LettersPage() {
                 type="date"
                 value={unlockAt}
                 onChange={(e) => setUnlockAt(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
           </div>
@@ -209,7 +209,7 @@ export function LettersPage() {
                 value={openWhenCondition}
                 onChange={(e) => setOpenWhenCondition(e.target.value)}
                 placeholder={t.letters.openWhenPlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
           )}
@@ -224,7 +224,7 @@ export function LettersPage() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t.letters.letterTitlePlaceholder}
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
             />
           </div>
 
@@ -238,7 +238,7 @@ export function LettersPage() {
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder={t.letters.wordsPlaceholder}
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
             />
           </div>
 
@@ -251,7 +251,7 @@ export function LettersPage() {
                   key={c}
                   onClick={() => setSealColor(c)}
                   className={`px-3 py-1 rounded-lg border ${
-                    sealColor === c ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]' : 'border-[var(--border-hairline)]'
+                    sealColor === c ? 'glass-soft border-[var(--accent-primary)]/40' : 'border-[var(--border-subtle-line)]'
                   }`}
                 >
                   {t.letters.sealColors[c]}
@@ -262,7 +262,7 @@ export function LettersPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2.5 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px]"
+              className="px-5 py-2.5 rounded-xl glass-accent text-sm font-semibold min-h-[44px]"
             >
               {submitting ? t.letters.sealing : t.letters.sealEnvelope}
             </button>
@@ -273,7 +273,7 @@ export function LettersPage() {
       {loading ? (
         <p className="text-sm text-[var(--text-secondary)] py-10 text-center">{t.letters.loadingLetters}</p>
       ) : filtered.length === 0 ? (
-        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-12 text-center">
+        <div className="rounded-[30px] glass-surface p-12 text-center">
           <p className="font-display text-2xl font-semibold">{t.letters.emptyTitle}</p>
           <p className="text-sm text-[var(--text-secondary)] mt-1">
             {formatTemplate(t.letters.emptySub, { name: partnerName })}
@@ -288,7 +288,7 @@ export function LettersPage() {
               <button
                 key={letter.id}
                 onClick={() => handleOpenLetter(letter)}
-                className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 text-left hover:border-[var(--accent-primary)] transition-colors flex flex-col justify-between min-h-[176px]"
+                className="rounded-[30px] glass-surface p-6 text-left hover:border-[var(--accent-primary)] transition-colors flex flex-col justify-between min-h-[176px]"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
@@ -305,7 +305,7 @@ export function LettersPage() {
                   )}
                 </div>
 
-                <div className="mt-5 pt-3 border-t border-[var(--border-hairline)] flex items-center justify-between text-xs text-[var(--text-muted)]">
+                <div className="mt-5 pt-3 border-t border-[var(--border-subtle-line)] flex items-center justify-between text-xs text-[var(--text-muted)]">
                   <span>
                     {isFromPartner ? formatTemplate(t.common.fromPartner, { name: partnerName }) : t.common.writtenByYou}
                   </span>
@@ -332,10 +332,10 @@ export function LettersPage() {
           onClick={() => setReadingLetter(null)}
         >
           <div
-            className="max-w-xl w-full rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-7 sm:p-9 max-h-[85dvh] overflow-y-auto"
+            className="max-w-xl w-full rounded-[30px] glass-surface p-7 sm:p-9 max-h-[85dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--border-hairline)]">
+            <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--border-subtle-line)]">
               <div>
                 <p className="text-xs font-medium text-[var(--accent-primary)]">
                   {t.letters.categories[readingLetter.category]}
@@ -356,7 +356,7 @@ export function LettersPage() {
               {readingLetter.content}
             </div>
 
-            <div className="pt-4 border-t border-[var(--border-hairline)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
+            <div className="pt-4 border-t border-[var(--border-subtle-line)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
               <span>
                 {readingLetter.author_id === user?.id
                   ? t.common.writtenByYou

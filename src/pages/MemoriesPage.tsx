@@ -109,7 +109,7 @@ export function MemoriesPage() {
         </div>
         <button
           onClick={() => setShowUpload((v) => !v)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px] whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl glass-accent text-sm font-semibold min-h-[44px] whitespace-nowrap shrink-0"
         >
           <ImagePlus className="w-4 h-4" />
           <span>{t.memories.addMemory}</span>
@@ -124,8 +124,8 @@ export function MemoriesPage() {
             onClick={() => setFilter(a)}
             className={`px-3.5 py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[40px] ${
               filter === a
-                ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)]'
-                : 'bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? 'glass-accent'
+                : 'bg-[var(--bg-surface)] border border-[var(--border-subtle-line)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             {t.memories.albums[a]}
@@ -136,7 +136,7 @@ export function MemoriesPage() {
       {showUpload && (
         <form
           onSubmit={handleUpload}
-          className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4"
+          className="rounded-[30px] glass-surface p-6 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="font-display text-2xl font-semibold">{t.memories.uploadTitle}</h2>
@@ -164,7 +164,7 @@ export function MemoriesPage() {
               <select
                 value={album}
                 onChange={(e) => setAlbum(e.target.value as CouplePhoto['album'])}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3 py-2.5 text-sm"
               >
                 <option value="Dates">{t.memories.albums.Dates}</option>
                 <option value="Trips">{t.memories.albums.Trips}</option>
@@ -180,7 +180,7 @@ export function MemoriesPage() {
                 type="date"
                 value={takenOn}
                 onChange={(e) => setTakenOn(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3 py-2.5 text-sm"
               />
             </div>
             <div>
@@ -192,14 +192,14 @@ export function MemoriesPage() {
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
                 placeholder={t.memories.captionPlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3 py-2.5 text-sm"
               />
             </div>
           </div>
           <button
             type="submit"
             disabled={uploading || !file}
-            className="px-5 py-2.5 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-ink)] text-sm font-semibold disabled:opacity-50 min-h-[44px]"
+            className="px-5 py-2.5 rounded-xl glass-accent text-sm font-semibold disabled:opacity-50 min-h-[44px]"
           >
             {uploading ? t.memories.uploadingSafely : t.memories.saveToGallery}
           </button>
@@ -209,7 +209,7 @@ export function MemoriesPage() {
       {loading ? (
         <p className="text-sm text-[var(--text-secondary)] py-12 text-center">{t.memories.loadingMemories}</p>
       ) : visiblePhotos.length === 0 ? (
-        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-12 text-center">
+        <div className="rounded-[30px] glass-surface p-12 text-center">
           <p className="font-display text-2xl font-semibold">{t.memories.emptyTitle}</p>
           <p className="text-sm text-[var(--text-secondary)] mt-1 leading-relaxed">{t.memories.emptySub}</p>
         </div>
@@ -218,7 +218,7 @@ export function MemoriesPage() {
           {visiblePhotos.map((p) => (
             <div
               key={p.id}
-              className="group rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden"
+              className="group rounded-[30px] glass-surface overflow-hidden"
             >
               <button
                 onClick={() => setSelectedPhoto(p)}
@@ -261,7 +261,7 @@ export function MemoriesPage() {
           onClick={() => setSelectedPhoto(null)}
         >
           <div
-            className="max-w-3xl w-full rounded-3xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] overflow-hidden"
+            className="max-w-3xl w-full rounded-3xl bg-[var(--bg-surface)] border border-[var(--border-subtle-line)] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="relative bg-black flex items-center justify-center max-h-[70dvh]">
@@ -290,7 +290,7 @@ export function MemoriesPage() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => handleToggleFav(selectedPhoto)}
-                  className="px-3.5 py-2 rounded-xl border border-[var(--border-hairline)] text-xs font-medium inline-flex items-center gap-1.5"
+                  className="px-3.5 py-2 rounded-xl border border-[var(--border-subtle-line)] text-xs font-medium inline-flex items-center gap-1.5"
                 >
                   <Heart className={`w-4 h-4 ${selectedPhoto.is_favorite ? 'fill-current text-[var(--accent-primary)]' : ''}`} />
                   <span>{selectedPhoto.is_favorite ? t.memories.favorited : t.memories.favorite}</span>

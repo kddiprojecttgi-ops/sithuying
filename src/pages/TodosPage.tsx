@@ -84,7 +84,7 @@ export function TodosPage() {
       {/* Add Task Form */}
       <form
         onSubmit={handleAdd}
-        className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center"
+        className="rounded-[30px] glass-surface p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center"
       >
         <input
           type="text"
@@ -92,12 +92,12 @@ export function TodosPage() {
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder={t.todos.placeholder}
-          className="sm:col-span-5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
+          className="sm:col-span-5 rounded-2xl glass-input px-3.5 py-2.5 text-sm min-h-[44px]"
         />
         <select
           value={category}
           onChange={(e) => setCategory(e.target.value as SharedTodo['category'])}
-          className="sm:col-span-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm min-h-[44px]"
+          className="sm:col-span-2 rounded-2xl glass-input px-3 py-2.5 text-sm min-h-[44px]"
         >
           <option value="Together">{t.todos.categories.Together}</option>
           <option value="Home">{t.todos.categories.Home}</option>
@@ -108,7 +108,7 @@ export function TodosPage() {
         <select
           value={assignedTo}
           onChange={(e) => setAssignedTo(e.target.value)}
-          className="sm:col-span-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm min-h-[44px]"
+          className="sm:col-span-2 rounded-2xl glass-input px-3 py-2.5 text-sm min-h-[44px]"
         >
           <option value="">{t.common.bothOfUs}</option>
           {user && <option value={user.id}>{user.display_name}</option>}
@@ -118,11 +118,11 @@ export function TodosPage() {
           type="date"
           value={dueDate}
           onChange={(e) => setDueDate(e.target.value)}
-          className="sm:col-span-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm min-h-[44px]"
+          className="sm:col-span-2 rounded-2xl glass-input px-3 py-2.5 text-sm min-h-[44px]"
         />
         <button
           type="submit"
-          className="sm:col-span-1 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] min-h-[44px] flex items-center justify-center px-3"
+          className="sm:col-span-1 rounded-xl glass-accent min-h-[44px] flex items-center justify-center px-3"
           aria-label={t.todos.addTaskAria}
         >
           <Plus className="w-5 h-5" />
@@ -137,8 +137,8 @@ export function TodosPage() {
             onClick={() => setFilter(c)}
             className={`px-3.5 py-2 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 min-h-[40px] ${
               filter === c
-                ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)]'
-                : 'bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                ? 'glass-accent'
+                : 'bg-[var(--bg-surface)] border border-[var(--border-subtle-line)] text-[var(--text-secondary)]'
             }`}
           >
             {t.todos.categories[c]}
@@ -147,7 +147,7 @@ export function TodosPage() {
       </div>
 
       {/* Tasks List */}
-      <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] divide-y divide-[var(--border-hairline)]">
+      <div className="rounded-[30px] glass-surface divide-y divide-[var(--border-hairline)]">
         {loading ? (
           <p className="p-8 text-center text-sm text-[var(--text-secondary)]">{t.todos.loadingTodos}</p>
         ) : visible.length === 0 ? (

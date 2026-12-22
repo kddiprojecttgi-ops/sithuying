@@ -143,16 +143,16 @@ export function ChatPage() {
     partner?.nickname || partner?.profile?.nickname || partner?.profile?.display_name || t.common.yourPartner;
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-10rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] lg:h-[calc(100dvh-5rem)] rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
+    <div className="flex flex-col h-[calc(100dvh-10rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] lg:h-[calc(100dvh-5rem)] rounded-[30px] glass-surface overflow-hidden">
       {/* Chat Header */}
-      <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-4">
+      <div className="px-5 py-4 border-b border-[var(--border-subtle-line)] flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           {partner?.profile?.avatar_url && (
             <img
               src={partner.profile.avatar_url}
               alt={partnerName}
               referrerPolicy="no-referrer"
-              className="w-10 h-10 rounded-full object-cover border border-[var(--border-hairline)]"
+              className="w-10 h-10 rounded-full object-cover border border-[var(--border-subtle-line)]"
             />
           )}
           <div className="min-w-0">
@@ -199,7 +199,7 @@ export function ChatPage() {
               <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
                 <div className={`group max-w-[82%] sm:max-w-[68%] flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
                   {quoted && (
-                    <div className="mb-1 px-3 py-1.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] max-w-full truncate">
+                    <div className="mb-1 px-3 py-1.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle-line)] text-xs text-[var(--text-secondary)] max-w-full truncate">
                       {t.chat.replyingTo}{' '}
                       {quoted.message_type === 'photo'
                         ? t.chat.photoLabel
@@ -217,8 +217,8 @@ export function ChatPage() {
                     <div
                       className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                         isMine
-                          ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)]'
-                          : 'bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-primary)]'
+                          ? 'glass-accent'
+                          : 'bg-[var(--bg-surface)] border border-[var(--border-subtle-line)] text-[var(--text-primary)]'
                       }`}
                     >
                       {msg.message_type === 'photo' && msg.media_url && (
@@ -243,7 +243,7 @@ export function ChatPage() {
                           className={`px-2 py-0.5 rounded-lg text-xs border transition-colors ${
                             info.mine
                               ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)]'
-                              : 'bg-[var(--bg-surface)] border-[var(--border-hairline)]'
+                              : 'bg-[var(--bg-surface)] border-[var(--border-subtle-line)]'
                           }`}
                         >
                           {emoji} {info.count > 1 ? info.count : ''}
@@ -297,7 +297,7 @@ export function ChatPage() {
                   </div>
 
                   {activeReactionMsgId === msg.id && (
-                    <div className="mt-1 flex items-center gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 shadow-sm">
+                    <div className="mt-1 flex items-center gap-1 rounded-xl glass-surface px-2 py-1 shadow-sm">
                       {QUICK_EMOJIS.map((em) => (
                         <button
                           key={em}
@@ -325,7 +325,7 @@ export function ChatPage() {
 
       {/* Sticker Picker Drawer */}
       {showStickers && (
-        <div className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+        <div className="border-t border-[var(--border-subtle-line)] bg-[var(--bg-surface)] p-4">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold text-[var(--text-secondary)]">{t.chat.loveStickers}</span>
             <button onClick={() => setShowStickers(false)} className="text-xs text-[var(--text-muted)]">
@@ -348,7 +348,7 @@ export function ChatPage() {
 
       {/* Reply Preview */}
       {replyTo && (
-        <div className="px-4 py-2 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] flex items-center justify-between gap-3 text-xs">
+        <div className="px-4 py-2 border-t border-[var(--border-subtle-line)] bg-[var(--bg-subtle)] flex items-center justify-between gap-3 text-xs">
           <span className="truncate text-[var(--text-secondary)]">
             {t.chat.replyingTo}{' '}
             {replyTo.content || (replyTo.message_type === 'photo' ? t.chat.photoLabel : t.chat.stickerLabel)}
@@ -360,7 +360,7 @@ export function ChatPage() {
       )}
 
       {/* Composer */}
-      <form onSubmit={handleSendText} className="p-3 sm:p-4 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] flex items-center gap-2">
+      <form onSubmit={handleSendText} className="p-3 sm:p-4 border-t border-[var(--border-subtle-line)] bg-[var(--bg-surface)] flex items-center gap-2">
         <input
           ref={fileInputRef}
           type="file"
@@ -373,7 +373,7 @@ export function ChatPage() {
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={uploadingPhoto}
-          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-[var(--border-hairline)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] shrink-0"
+          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-[var(--border-subtle-line)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] shrink-0"
           aria-label={t.chat.sendPhotoAria}
         >
           <ImageIcon className="w-5 h-5" />
@@ -382,7 +382,7 @@ export function ChatPage() {
         <button
           type="button"
           onClick={() => setShowStickers((v) => !v)}
-          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-[var(--border-hairline)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] shrink-0"
+          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-[var(--border-subtle-line)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] shrink-0"
           aria-label={t.chat.openStickersAria}
         >
           <Sticker className="w-5 h-5" />
@@ -393,13 +393,13 @@ export function ChatPage() {
           value={text}
           onChange={(e) => handleTextChange(e.target.value)}
           placeholder={uploadingPhoto ? t.chat.uploadingPhoto : t.chat.messagePlaceholder}
-          className="flex-1 min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)] min-h-[44px]"
+          className="flex-1 min-w-0 rounded-2xl glass-input px-4 py-2.5 text-sm min-h-[44px]"
         />
 
         <button
           type="submit"
           disabled={!text.trim() || sending}
-          className="min-w-[44px] min-h-[44px] px-4 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] flex items-center justify-center gap-1.5 text-sm font-semibold transition-colors disabled:opacity-50 shrink-0"
+          className="min-w-[44px] min-h-[44px] px-4 rounded-xl glass-accent flex items-center justify-center gap-1.5 text-sm font-semibold transition-colors disabled:opacity-50 shrink-0"
           aria-label={t.chat.sendAria}
         >
           <Send className="w-4 h-4" />

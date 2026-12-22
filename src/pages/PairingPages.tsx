@@ -58,7 +58,7 @@ export function CreateSpacePage() {
   };
 
   return (
-    <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)] px-4 pt-safe-10 pb-10">
+    <div className="min-h-dvh text-[var(--text-primary)] px-4 pt-safe-10 pb-10">
       <div className="max-w-xl mx-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div className="text-xs text-[var(--text-secondary)]">
@@ -82,23 +82,23 @@ export function CreateSpacePage() {
           </div>
         </div>
 
-        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-7 sm:p-9 shadow-sm">
+        <div className="rounded-[34px] glass-surface p-7 sm:p-9">
           <div className="flex items-center gap-3 mb-4">
             <img
               src={GENERATED_ASSETS.avatarCats}
               alt={t.pairing.coupleEmblemAlt}
               referrerPolicy="no-referrer"
-              className="w-12 h-12 rounded-2xl object-cover border border-[var(--border-hairline)]"
+              className="w-12 h-12 rounded-2xl object-cover border border-white/70 shadow-sm"
             />
             <div>
-              <p className="text-xs font-medium text-[var(--accent-primary)]">{t.pairing.stepSetup}</p>
+              <p className="text-xs font-semibold text-[var(--accent-primary)]">{t.pairing.stepSetup}</p>
               <h1 className="font-display text-3xl font-semibold">{t.pairing.createSpaceTitle}</h1>
             </div>
           </div>
 
           {createdCode ? (
             <div className="mt-6 space-y-5">
-              <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-6 text-center">
+              <div className="rounded-3xl glass-subtle p-6 text-center">
                 <p className="text-xs font-medium text-[var(--text-secondary)]">{t.pairing.privateOneTimeCode}</p>
                 <p className="font-mono-tabular text-3xl font-semibold tracking-wider mt-2 text-[var(--accent-primary)]">
                   {createdCode}
@@ -106,7 +106,7 @@ export function CreateSpacePage() {
                 <p className="text-xs text-[var(--text-secondary)] mt-2 leading-relaxed">{t.pairing.shareCodeHint}</p>
                 <button
                   onClick={handleCopy}
-                  className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-xs font-semibold"
+                  className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-2xl glass-surface text-xs font-semibold"
                 >
                   {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
                   <span>{copied ? t.common.copied : t.pairing.copyCode}</span>
@@ -115,7 +115,7 @@ export function CreateSpacePage() {
 
               <button
                 onClick={() => navigate('dashboard')}
-                className="w-full py-3 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-ink)] text-sm font-semibold"
+                className="w-full py-3 rounded-2xl glass-accent text-sm font-semibold min-h-[44px]"
               >
                 {t.pairing.enterDashboard}
               </button>
@@ -123,7 +123,7 @@ export function CreateSpacePage() {
           ) : (
             <form onSubmit={handleCreate} className="mt-6 space-y-5">
               {error && (
-                <div className="rounded-xl border border-rose-300 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300">
+                <div className="rounded-2xl border border-rose-300/80 bg-rose-50/75 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300">
                   {error}
                 </div>
               )}
@@ -138,7 +138,7 @@ export function CreateSpacePage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={t.pairing.universePlaceholder}
-                  className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+                  className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
                 />
               </div>
 
@@ -152,7 +152,7 @@ export function CreateSpacePage() {
                     required
                     value={togetherSince}
                     onChange={(e) => setTogetherSince(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+                    className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
                   />
                 </div>
                 <div>
@@ -164,7 +164,7 @@ export function CreateSpacePage() {
                     required
                     value={anniversaryDate}
                     onChange={(e) => setAnniversaryDate(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+                    className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
                   />
                 </div>
               </div>
@@ -182,13 +182,11 @@ export function CreateSpacePage() {
                         setThemePreset(opt.id);
                         applyThemeLocally(opt.id, false);
                       }}
-                      className={`p-3 rounded-xl border text-left transition-colors ${
-                        themePreset === opt.id
-                          ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
-                          : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)]'
+                      className={`p-3 rounded-2xl text-left transition-all ${
+                        themePreset === opt.id ? 'glass-soft text-[var(--accent-primary)]' : 'glass-subtle'
                       }`}
                     >
-                      <div className="flex items-center gap-1.5 mb-1.5">
+                      <div className="flex items-center gap-1.5 mb-1">
                         <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: opt.swatchAccent }} />
                         <span className="text-xs font-semibold truncate">{t.themes[opt.id].name}</span>
                       </div>
@@ -200,7 +198,7 @@ export function CreateSpacePage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3 px-4 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-semibold transition-colors disabled:opacity-60 min-h-[44px] inline-flex items-center justify-center gap-2"
+                className="w-full py-3 px-4 rounded-2xl glass-accent text-sm font-semibold disabled:opacity-60 min-h-[44px] inline-flex items-center justify-center gap-2"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>{submitting ? t.pairing.creatingSpace : t.pairing.createSpaceBtn}</span>
@@ -241,7 +239,7 @@ export function JoinSpacePage() {
   };
 
   return (
-    <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)] px-4 pt-safe-10 pb-10">
+    <div className="min-h-dvh text-[var(--text-primary)] px-4 pt-safe-10 pb-10">
       <div className="max-w-md mx-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div className="text-xs text-[var(--text-secondary)]">
@@ -265,13 +263,13 @@ export function JoinSpacePage() {
           </div>
         </div>
 
-        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-7 sm:p-8 shadow-sm">
-          <p className="text-xs font-medium text-[var(--accent-primary)]">{t.pairing.partnerPairing}</p>
+        <div className="rounded-[34px] glass-surface p-7 sm:p-8">
+          <p className="text-xs font-semibold text-[var(--accent-primary)]">{t.pairing.partnerPairing}</p>
           <h1 className="font-display text-3xl font-semibold mt-1">{t.pairing.joinPartnerTitle}</h1>
           <p className="text-sm text-[var(--text-secondary)] mt-1.5 leading-relaxed">{t.pairing.joinPartnerSub}</p>
 
           {error && (
-            <div className="mt-4 rounded-xl border border-rose-300 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300">
+            <div className="mt-4 rounded-2xl border border-rose-300/80 bg-rose-50/75 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300">
               {error}
             </div>
           )}
@@ -289,7 +287,7 @@ export function JoinSpacePage() {
                   value={code}
                   onChange={(e) => setCode(e.target.value.toUpperCase())}
                   placeholder="ABCD-1234"
-                  className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] pl-10 pr-3.5 py-2.5 text-base font-mono-tabular tracking-wider uppercase focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+                  className="w-full rounded-2xl glass-input pl-10 pr-3.5 py-2.5 text-base font-mono-tabular tracking-wider uppercase"
                 />
               </div>
             </div>
@@ -297,7 +295,7 @@ export function JoinSpacePage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3 px-4 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-semibold transition-colors disabled:opacity-60 min-h-[44px] inline-flex items-center justify-center gap-2"
+              className="w-full py-3 px-4 rounded-2xl glass-accent text-sm font-semibold disabled:opacity-60 min-h-[44px] inline-flex items-center justify-center gap-2"
             >
               <Heart className="w-4 h-4" />
               <span>{submitting ? t.pairing.verifyingInvite : t.pairing.joinSpaceBtn}</span>

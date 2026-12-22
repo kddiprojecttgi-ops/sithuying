@@ -106,7 +106,7 @@ export function CalendarPage() {
             setEventDate(selectedDay);
             setShowAdd((v) => !v);
           }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px] whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl glass-accent text-sm font-semibold min-h-[44px] whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>{t.calendar.addPlan}</span>
@@ -116,7 +116,7 @@ export function CalendarPage() {
       {showAdd && (
         <form
           onSubmit={handleCreate}
-          className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4"
+          className="rounded-[30px] glass-surface p-6 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="font-display text-2xl font-semibold">{t.calendar.newEventTitle}</h2>
@@ -135,7 +135,7 @@ export function CalendarPage() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={t.calendar.titlePlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
@@ -147,7 +147,7 @@ export function CalendarPage() {
                 required
                 value={eventDate}
                 onChange={(e) => setEventDate(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
@@ -157,7 +157,7 @@ export function CalendarPage() {
               <select
                 value={eventType}
                 onChange={(e) => setEventType(e.target.value as AnniversaryEvent['event_type'])}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               >
                 <option value="date_night">{t.calendar.eventTypes.date_night}</option>
                 <option value="anniversary">{t.calendar.eventTypes.anniversary}</option>
@@ -178,7 +178,7 @@ export function CalendarPage() {
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder={t.calendar.locationPlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
@@ -190,7 +190,7 @@ export function CalendarPage() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={t.calendar.notesPlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
           </div>
@@ -206,7 +206,7 @@ export function CalendarPage() {
             </label>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px]"
+              className="px-5 py-2.5 rounded-xl glass-accent text-sm font-semibold min-h-[44px]"
             >
               {t.calendar.saveEvent}
             </button>
@@ -216,7 +216,7 @@ export function CalendarPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Monthly Grid */}
-        <div className="lg:col-span-8 rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
+        <div className="lg:col-span-8 rounded-[30px] glass-surface p-5 sm:p-6">
           <div className="flex items-center justify-between mb-5">
             <h2 className="font-display text-2xl font-semibold">
               {formatDateLocalized(cursor, language, { month: 'long', year: 'numeric' })}
@@ -224,14 +224,14 @@ export function CalendarPage() {
             <div className="flex items-center gap-1">
               <button
                 onClick={() => setCursor(new Date(year, month - 1, 1))}
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl border border-[var(--border-hairline)]"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl border border-[var(--border-subtle-line)]"
                 aria-label={t.calendar.prevMonthAria}
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <button
                 onClick={() => setCursor(new Date(year, month + 1, 1))}
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl border border-[var(--border-hairline)]"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl border border-[var(--border-subtle-line)]"
                 aria-label={t.calendar.nextMonthAria}
               >
                 <ChevronRight className="w-4 h-4" />
@@ -260,7 +260,7 @@ export function CalendarPage() {
                   onClick={() => setSelectedDay(cell.iso!)}
                   className={`h-12 sm:h-14 rounded-xl border flex flex-col items-center justify-center transition-colors ${
                     isSelected
-                      ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold'
+                      ? 'glass-soft border-[var(--accent-primary)]/40 text-[var(--accent-primary)] font-semibold'
                       : 'border-transparent hover:bg-[var(--bg-subtle)]'
                   }`}
                 >
@@ -275,7 +275,7 @@ export function CalendarPage() {
         </div>
 
         {/* Selected Day Details */}
-        <div className="lg:col-span-4 rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+        <div className="lg:col-span-4 rounded-[30px] glass-surface p-6">
           <p className="text-xs font-medium text-[var(--accent-primary)]">
             {formatTemplate(t.calendar.plansOn, { date: selectedDay })}
           </p>
@@ -290,7 +290,7 @@ export function CalendarPage() {
               {selectedEvents.map((ev) => (
                 <div
                   key={ev.id}
-                  className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4"
+                  className="rounded-2xl glass-subtle p-4"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>

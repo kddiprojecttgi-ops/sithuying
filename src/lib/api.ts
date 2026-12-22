@@ -156,7 +156,7 @@ export const api = {
         });
         await supabase.from('user_presence').upsert({
           user_id: authUser.id,
-          is_online: true,
+          is_online: false,
         });
       }
 
@@ -284,7 +284,7 @@ export const api = {
       });
       await supabase.from('user_presence').upsert({
         user_id: data.user.id,
-        is_online: true,
+        is_online: false,
       });
       return this.getSession();
     }
@@ -1320,9 +1320,50 @@ export const api = {
       const coupleId = await requireSupabaseCoupleId(uid);
       const { data, error } = await supabase.from('user_presence').select('*').eq('couple_id', coupleId);
       if (error) throw new Error(error.message);
-      return (data || []) as UserPresence[];
+      const nowMs = Date.now();
+      return ((data || []) as UserPresence[]).map((row) => {
+        const lastSeenMs = row.last_seen_at ? new Date(row.last_seen_at).getTime() : 0;
+        const fresh = Number.isFinite(lastSeenMs) && lastSeenMs > 0 && nowMs - lastSeenMs <= 60_000;
+        return {
+          ...row,
+          is_online: Boolean(row.is_online) && fresh,
+        };
+      });
     }
     return requestJson<UserPresence[]>('/api/presence');
+  },
+
+  async updatePresence(isOnline: boolean, page?: string): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const uid = await requireSupabaseUserId();
+        const coupleId = await requireSupabaseCoupleId(uid);
+        await supabase.from('user_presence').upsert({
+          user_id: uid,
+          couple_id: coupleId,
+          is_online: isOnline,
+          last_seen_at: new Date().toISOString(),
+          ...(page ? { current_page: page } : {}),
+        });
+      } catch {
+        // silent best-effort presence update
+      }
+      return;
+    }
+    try {
+      await fetch('/api/presence', {
+        method: 'POST',
+        credentials: 'include',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ isOnline, page }),
+      });
+    } catch {
+      // silent best-effort presence update
+    }
   },
 
   async getNotifications(): Promise<AppNotification[]> {
@@ -1410,11 +1451,46 @@ export const api = {
     }
   },
 
+  async getPushStatus(): Promise<{
+    subscriptionCount: number;
+    appleCount: number;
+    vapidConfigured: boolean;
+  } | null> {
+    try {
+      const token = await getSupabaseAccessToken();
+      const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+      const res = await fetch('/api/push/status', {
+        credentials: 'include',
+        cache: 'no-store',
+        headers,
+      });
+      if (!res.ok) return null;
+      return (await res.json()) as {
+        subscriptionCount: number;
+        appleCount: number;
+        vapidConfigured: boolean;
+      };
+    } catch {
+      return null;
+    }
+  },
+
   async sendTestPushNotification(payload: {
     title: string;
     body: string;
     delayMs?: number;
-  }): Promise<{ ok: boolean; scheduled?: boolean; sent?: number }> {
+  }): Promise<{
+    ok: boolean;
+    scheduled?: boolean;
+    sent?: number;
+    failed?: number;
+    appleCount?: number;
+    subscriptionCount?: number;
+    errors?: Array<{ statusCode?: number; message: string; isApple: boolean }>;
+  }> {
     const token = await getSupabaseAccessToken();
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -1434,11 +1510,23 @@ export const api = {
       ok?: boolean;
       scheduled?: boolean;
       sent?: number;
+      failed?: number;
+      appleCount?: number;
+      subscriptionCount?: number;
+      errors?: Array<{ statusCode?: number; message: string; isApple: boolean }>;
     };
     if (!res.ok) {
       throw new Error(data.error || `Request failed (${res.status})`);
     }
-    return { ok: Boolean(data.ok), scheduled: data.scheduled, sent: data.sent };
+    return {
+      ok: Boolean(data.ok),
+      scheduled: data.scheduled,
+      sent: data.sent,
+      failed: data.failed,
+      appleCount: data.appleCount,
+      subscriptionCount: data.subscriptionCount,
+      errors: data.errors,
+    };
   },
 
   async markNotificationsRead(): Promise<void> {

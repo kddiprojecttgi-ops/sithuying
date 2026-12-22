@@ -38,7 +38,7 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col justify-center px-4 pt-safe-10 pb-10">
+    <div className="min-h-dvh text-[var(--text-primary)] flex flex-col justify-center px-4 pt-safe-10 pb-10">
       <div className="max-w-md w-full mx-auto">
         <div className="flex items-center justify-between gap-3 mb-6">
           <button
@@ -51,13 +51,13 @@ export function RegisterPage() {
           <LanguageSwitcher compact />
         </div>
 
-        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-7 sm:p-8 shadow-sm">
-          <p className="text-xs font-medium text-[var(--accent-primary)]">{t.auth.registerEyebrow}</p>
+        <div className="rounded-[34px] glass-surface p-7 sm:p-8">
+          <p className="text-xs font-semibold text-[var(--accent-primary)]">{t.auth.registerEyebrow}</p>
           <h1 className="font-display text-3xl font-semibold mt-1">{t.auth.registerTitle}</h1>
           <p className="text-sm text-[var(--text-secondary)] mt-1.5 leading-relaxed">{t.auth.registerSub}</p>
 
           {error && (
-            <div className="mt-4 rounded-xl border border-rose-300 bg-rose-50 dark:bg-rose-950/40 dark:border-rose-800 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300">
+            <div className="mt-4 rounded-2xl border border-rose-300/80 bg-rose-50/75 dark:bg-rose-950/40 dark:border-rose-800 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300">
               {error}
             </div>
           )}
@@ -73,7 +73,7 @@ export function RegisterPage() {
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder={t.auth.namePlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
 
@@ -87,7 +87,7 @@ export function RegisterPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={t.auth.emailPlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
 
@@ -102,7 +102,7 @@ export function RegisterPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={t.auth.passwordPlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
 
@@ -114,7 +114,7 @@ export function RegisterPage() {
                 type="date"
                 value={birthday}
                 onChange={(e) => setBirthday(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
 
@@ -129,7 +129,7 @@ export function RegisterPage() {
                 value={recoveryPhrase}
                 onChange={(e) => setRecoveryPhrase(e.target.value)}
                 placeholder={t.auth.recoveryPhrasePlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
               <p className="text-[11px] text-[var(--text-muted)] mt-1">{t.auth.recoveryPhraseHint}</p>
             </div>
@@ -137,7 +137,7 @@ export function RegisterPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3 px-4 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-semibold transition-colors disabled:opacity-60 min-h-[44px]"
+              className="w-full py-3 px-4 rounded-2xl glass-accent text-sm font-semibold disabled:opacity-60 min-h-[44px]"
             >
               {submitting ? t.auth.creatingAccount : t.common.createAccount}
             </button>
@@ -203,7 +203,7 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col justify-center px-4 pt-safe-10 pb-10">
+    <div className="min-h-dvh text-[var(--text-primary)] flex flex-col justify-center px-4 pt-safe-10 pb-10">
       <div className="max-w-md w-full mx-auto">
         <div className="flex items-center justify-between gap-3 mb-6">
           <button
@@ -216,10 +216,10 @@ export function LoginPage() {
           <LanguageSwitcher compact />
         </div>
 
-        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-7 sm:p-8 shadow-sm">
+        <div className="rounded-[34px] glass-surface p-7 sm:p-8">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-xs font-medium text-[var(--accent-primary)]">
+              <p className="text-xs font-semibold text-[var(--accent-primary)]">
                 {mode === 'login' ? t.auth.loginEyebrow : t.auth.recoverEyebrow}
               </p>
               <h1 className="font-display text-3xl font-semibold mt-1">
@@ -230,12 +230,12 @@ export function LoginPage() {
           </div>
 
           {error && (
-            <div className="mt-4 rounded-xl border border-rose-300 bg-rose-50 dark:bg-rose-950/40 dark:border-rose-800 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300">
+            <div className="mt-4 rounded-2xl border border-rose-300/80 bg-rose-50/75 dark:bg-rose-950/40 dark:border-rose-800 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300">
               {error}
             </div>
           )}
           {info && (
-            <div className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-800 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-300">
+            <div className="mt-4 rounded-2xl border border-emerald-300/80 bg-emerald-50/75 dark:bg-emerald-950/40 dark:border-emerald-800 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-300">
               {info}
             </div>
           )}
@@ -254,7 +254,7 @@ export function LoginPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder={t.auth.emailPlaceholder}
-                    className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] pl-10 pr-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+                    className="w-full rounded-2xl glass-input pl-10 pr-3.5 py-2.5 text-sm"
                   />
                 </div>
               </div>
@@ -271,7 +271,7 @@ export function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={t.auth.yourPasswordPlaceholder}
-                    className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] pl-10 pr-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+                    className="w-full rounded-2xl glass-input pl-10 pr-3.5 py-2.5 text-sm"
                   />
                 </div>
               </div>
@@ -283,7 +283,7 @@ export function LoginPage() {
                     setError('');
                     setMode('recover');
                   }}
-                  className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+                  className="text-xs font-semibold text-[var(--accent-primary)] hover:underline"
                 >
                   {t.auth.forgotPassword}
                 </button>
@@ -292,7 +292,7 @@ export function LoginPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3 px-4 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-semibold transition-colors disabled:opacity-60 min-h-[44px]"
+                className="w-full py-3 px-4 rounded-2xl glass-accent text-sm font-semibold disabled:opacity-60 min-h-[44px]"
               >
                 {submitting ? t.auth.signingIn : t.common.signIn}
               </button>
@@ -309,7 +309,7 @@ export function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder={t.auth.emailPlaceholder}
-                  className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+                  className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
                 />
               </div>
 
@@ -325,7 +325,7 @@ export function LoginPage() {
                       value={recoveryPhrase}
                       onChange={(e) => setRecoveryPhrase(e.target.value)}
                       placeholder={t.auth.phraseAtRegPlaceholder}
-                      className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+                      className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
                     />
                   </div>
                   <div>
@@ -339,7 +339,7 @@ export function LoginPage() {
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder={t.auth.chooseNewPassword}
-                      className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+                      className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
                     />
                   </div>
                 </>
@@ -348,7 +348,7 @@ export function LoginPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3 px-4 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-semibold transition-colors disabled:opacity-60 min-h-[44px]"
+                className="w-full py-3 px-4 rounded-2xl glass-accent text-sm font-semibold disabled:opacity-60 min-h-[44px]"
               >
                 {submitting
                   ? t.auth.processing

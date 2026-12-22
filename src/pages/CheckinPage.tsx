@@ -87,7 +87,7 @@ export function CheckinPage() {
 
       <form
         onSubmit={handleSubmit}
-        className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 space-y-5"
+        className="rounded-[30px] glass-surface p-6 sm:p-7 space-y-5"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <div>
@@ -116,7 +116,7 @@ export function CheckinPage() {
             <select
               value={loveLanguage}
               onChange={(e) => setLoveLanguage(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
             >
               {LOVE_LANGUAGES.map((l) => (
                 <option key={l} value={l}>
@@ -137,7 +137,7 @@ export function CheckinPage() {
               value={gratitudeNote}
               onChange={(e) => setGratitudeNote(e.target.value)}
               placeholder={t.checkin.gratitudePlaceholder}
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
             />
           </div>
 
@@ -150,7 +150,7 @@ export function CheckinPage() {
               value={highlight}
               onChange={(e) => setHighlight(e.target.value)}
               placeholder={t.checkin.highlightPlaceholder}
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
             />
           </div>
 
@@ -163,7 +163,7 @@ export function CheckinPage() {
               value={needsNote}
               onChange={(e) => setNeedsNote(e.target.value)}
               placeholder={t.checkin.supportPlaceholder}
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
             />
           </div>
         </div>
@@ -171,7 +171,7 @@ export function CheckinPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px]"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl glass-accent text-sm font-semibold min-h-[44px]"
         >
           <Sparkles className="w-4 h-4" />
           <span>{submitting ? t.checkin.sharing : t.checkin.shareBtn}</span>
@@ -183,7 +183,7 @@ export function CheckinPage() {
         {loading ? (
           <p className="text-sm text-[var(--text-secondary)]">{t.checkin.loadingReflections}</p>
         ) : checkins.length === 0 ? (
-          <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-10 text-center text-sm text-[var(--text-secondary)]">
+          <div className="rounded-[30px] glass-surface p-10 text-center text-sm text-[var(--text-secondary)]">
             {t.checkin.emptyReflections}
           </div>
         ) : (
@@ -193,7 +193,7 @@ export function CheckinPage() {
               return (
                 <div
                   key={c.id}
-                  className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-3"
+                  className="rounded-[30px] glass-surface p-6 space-y-3"
                 >
                   <div className="flex items-center justify-between">
                     <div>

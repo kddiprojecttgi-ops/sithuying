@@ -51,8 +51,24 @@ export function SettingsPage() {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [pushStatus, setPushStatus] = useState<{
+    subscriptionCount: number;
+    appleCount: number;
+    vapidConfigured: boolean;
+  } | null>(null);
+  const [pushSyncError, setPushSyncError] = useState<string | null>(null);
+  const [syncingPush, setSyncingPush] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const refreshPushStatus = useCallback(async () => {
+    const status = await api.getPushStatus();
+    if (status) setPushStatus(status);
+  }, []);
+
+  useEffect(() => {
+    void refreshPushStatus();
+  }, [refreshPushStatus, systemNotifPermission]);
 
   useEffect(() => {
     setDisplayName(user?.display_name || '');
@@ -171,7 +187,25 @@ export function SettingsPage() {
     }
   };
 
+  const handleResyncPushDevice = async () => {
+    setSyncingPush(true);
+    setPushSyncError(null);
+    try {
+      const res = await syncWebPushSubscription();
+      await refreshPushStatus();
+      if (res.ok) {
+        pushToast({ title: t.settings.notifPushSyncedToast, tone: 'rose' });
+      } else {
+        setPushSyncError(res.error || t.settings.notifPushSyncError);
+        pushToast({ title: res.error || t.settings.notifPushSyncError, tone: 'error' });
+      }
+    } finally {
+      setSyncingPush(false);
+    }
+  };
+
   const handleEnableSystemNotifications = async () => {
+    setPushSyncError(null);
     const perm = await enableSystemNotifications();
     if (perm === 'granted') {
       if (settings && !settings.notifications_enabled) {
@@ -187,7 +221,13 @@ export function SettingsPage() {
           // silent
         }
       }
-      await syncWebPushSubscription();
+      const syncRes = await syncWebPushSubscription();
+      await refreshPushStatus();
+      if (!syncRes.ok) {
+        setPushSyncError(syncRes.error || t.settings.notifPushSyncError);
+        pushToast({ title: syncRes.error || t.settings.notifPushSyncError, tone: 'error' });
+        return;
+      }
       await showSystemNotification({
         title: t.settings.notifTestTitle,
         body: t.settings.notifTestBody,
@@ -200,41 +240,39 @@ export function SettingsPage() {
   };
 
   const handleSendTestNotification = async (delayMs = 0) => {
-    await syncWebPushSubscription();
+    setPushSyncError(null);
+    const syncRes = await syncWebPushSubscription();
+    await refreshPushStatus();
+    if (!syncRes.ok) {
+      setPushSyncError(syncRes.error || t.settings.notifPushSyncError);
+      pushToast({ title: syncRes.error || t.settings.notifPushSyncError, tone: 'error' });
+      return;
+    }
+
     try {
-      await api.sendTestPushNotification({
+      const result = await api.sendTestPushNotification({
         title: t.settings.notifTestTitle,
         body: t.settings.notifTestBody,
         delayMs,
       });
-      pushToast({
-        title: delayMs > 0 ? t.settings.notifTestBgScheduledToast : t.settings.notifTestSentToast,
-        tone: 'rose',
-      });
-      return;
-    } catch {
-      if (delayMs > 0) {
-        window.setTimeout(() => {
-          void showSystemNotification({
-            title: t.settings.notifTestTitle,
-            body: t.settings.notifTestBody,
-            tag: `olu-test-${Date.now()}`,
-          });
-        }, delayMs);
+      if (delayMs > 0 && result.scheduled) {
         pushToast({ title: t.settings.notifTestBgScheduledToast, tone: 'rose' });
         return;
       }
-    }
-
-    const ok = await showSystemNotification({
-      title: t.settings.notifTestTitle,
-      body: t.settings.notifTestBody,
-      tag: `olu-test-${Date.now()}`,
-    });
-    if (ok) {
-      pushToast({ title: t.settings.notifTestSentToast, tone: 'rose' });
-    } else {
-      pushToast({ title: t.settings.notifBlockedToast, tone: 'error' });
+      if ((result.sent ?? 0) > 0) {
+        pushToast({ title: t.settings.notifTestSentToast, tone: 'rose' });
+        return;
+      }
+      const firstErr = result.errors?.[0];
+      const errDetail = firstErr
+        ? ` (${firstErr.statusCode ?? 'ERR'}: ${firstErr.message})`
+        : '';
+      setPushSyncError(`${t.settings.notifPushFailedToast}${errDetail}`);
+      pushToast({ title: t.settings.notifPushFailedToast, tone: 'error' });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : t.settings.notifPushFailedToast;
+      setPushSyncError(message);
+      pushToast({ title: message, tone: 'error' });
     }
   };
 
@@ -314,7 +352,7 @@ export function SettingsPage() {
       </div>
 
       {/* Language Selection (English & Burmese only) */}
-      <section className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="rounded-[30px] glass-surface p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           <Languages className="w-5 h-5 text-[var(--accent-primary)] mt-1 shrink-0" />
           <div>
@@ -332,10 +370,10 @@ export function SettingsPage() {
                 type="button"
                 onClick={() => setLanguage(opt.code)}
                 aria-pressed={active}
-                className={`px-4 py-2.5 rounded-xl border text-sm font-medium transition-colors min-h-[44px] ${
+                className={`px-4 py-2.5 rounded-2xl text-sm font-medium transition-all min-h-[44px] ${
                   active
-                    ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold'
-                    : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
+                    ? 'glass-accent font-semibold'
+                    : 'glass-subtle text-[var(--text-primary)] hover:bg-white/60 dark:hover:bg-white/10'
                 }`}
               >
                 {opt.nativeLabel}
@@ -346,8 +384,8 @@ export function SettingsPage() {
       </section>
 
       {/* System Notifications */}
-      <section className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="rounded-[30px] glass-surface p-6 sm:p-7 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             <Bell className="w-5 h-5 text-[var(--accent-primary)] mt-1 shrink-0" />
             <div>
@@ -355,7 +393,7 @@ export function SettingsPage() {
               <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
                 {t.settings.notificationsSub}
               </p>
-              <p className="text-xs font-medium mt-2 text-[var(--text-primary)]">
+              <p className="text-xs font-semibold mt-2 text-[var(--text-primary)]">
                 {systemNotifPermission === 'granted'
                   ? t.settings.notifStatusGranted
                   : systemNotifPermission === 'denied'
@@ -364,9 +402,24 @@ export function SettingsPage() {
                       ? t.settings.notifStatusUnsupported
                       : t.settings.notifStatusDefault}
               </p>
-              {isIosBrowser() && !isStandalonePwa() && systemNotifPermission !== 'granted' && (
+              {pushStatus && (
                 <p className="text-[11px] text-[var(--text-secondary)] mt-1 leading-relaxed">
+                  {pushStatus.subscriptionCount > 0
+                    ? formatTemplate(
+                        pushStatus.appleCount > 0 ? t.settings.notifPushReadyApple : t.settings.notifPushReady,
+                        { count: String(pushStatus.subscriptionCount) }
+                      )
+                    : t.settings.notifPushMissing}
+                </p>
+              )}
+              {isIosBrowser() && !isStandalonePwa() && (
+                <p className="text-[11px] text-[var(--accent-primary)] mt-1.5 leading-relaxed font-medium">
                   {t.shell.systemAlertsIosHint}
+                </p>
+              )}
+              {pushSyncError && (
+                <p className="text-[11px] text-rose-600 dark:text-rose-300 mt-1.5 leading-relaxed font-medium">
+                  {pushSyncError}
                 </p>
               )}
             </div>
@@ -378,25 +431,33 @@ export function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => void handleSendTestNotification(0)}
-                  className="px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-xs font-semibold min-h-[44px] whitespace-nowrap"
+                  className="px-4 py-2.5 rounded-2xl glass-accent text-xs font-semibold min-h-[44px] whitespace-nowrap"
                 >
                   {t.settings.notifTestBtn}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleSendTestNotification(5000)}
-                  className="px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-subtle)] text-xs font-semibold min-h-[44px] whitespace-nowrap"
+                  className="px-4 py-2.5 rounded-2xl glass-subtle hover:bg-white/60 dark:hover:bg-white/10 text-xs font-semibold min-h-[44px] whitespace-nowrap"
                 >
                   {t.settings.notifTestBgBtn}
+                </button>
+                <button
+                  type="button"
+                  disabled={syncingPush}
+                  onClick={() => void handleResyncPushDevice()}
+                  className="px-4 py-2.5 rounded-2xl glass-subtle hover:bg-white/60 dark:hover:bg-white/10 text-xs font-semibold min-h-[44px] whitespace-nowrap disabled:opacity-60"
+                >
+                  {t.settings.notifReconnectBtn}
                 </button>
                 {settings && (
                   <button
                     type="button"
                     onClick={handleToggleAccountNotifications}
-                    className={`px-4 py-2.5 rounded-xl border text-xs font-semibold min-h-[44px] whitespace-nowrap ${
+                    className={`px-4 py-2.5 rounded-2xl text-xs font-semibold min-h-[44px] whitespace-nowrap ${
                       settings.notifications_enabled
-                        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-                        : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                        ? 'glass-soft text-[var(--accent-primary)]'
+                        : 'glass-subtle text-[var(--text-secondary)]'
                     }`}
                   >
                     {settings.notifications_enabled ? t.settings.notifActiveLabel : t.settings.notifPausedLabel}
@@ -408,7 +469,7 @@ export function SettingsPage() {
                 type="button"
                 disabled={systemNotifPermission === 'denied'}
                 onClick={handleEnableSystemNotifications}
-                className="px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-xs font-semibold min-h-[44px] whitespace-nowrap disabled:opacity-50"
+                className="px-4 py-2.5 rounded-2xl glass-accent text-xs font-semibold min-h-[44px] whitespace-nowrap disabled:opacity-50"
               >
                 {t.settings.notifEnableBtn}
               </button>
@@ -418,7 +479,7 @@ export function SettingsPage() {
       </section>
 
       {/* Theme & Dark Mode */}
-      <section className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 space-y-5">
+      <section className="rounded-[30px] glass-surface p-6 sm:p-7 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-2xl font-semibold">{t.settings.appearanceTitle}</h2>
@@ -427,7 +488,7 @@ export function SettingsPage() {
 
           <button
             onClick={() => handleThemeChange(settings?.theme_preset || 'blush-cream', !settings?.dark_mode)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm font-medium min-h-[44px] self-start"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl glass-subtle text-sm font-medium min-h-[44px] self-start"
           >
             {settings?.dark_mode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             <span>{settings?.dark_mode ? t.settings.switchToLight : t.settings.switchToDark}</span>
@@ -441,14 +502,12 @@ export function SettingsPage() {
               <button
                 key={opt.id}
                 onClick={() => handleThemeChange(opt.id, Boolean(settings?.dark_mode))}
-                className={`rounded-2xl border p-3.5 text-left transition-colors ${
-                  active
-                    ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
-                    : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)]'
+                className={`rounded-2xl p-3.5 text-left transition-all ${
+                  active ? 'glass-soft text-[var(--accent-primary)]' : 'glass-subtle'
                 }`}
               >
                 <div className="flex items-center gap-1.5 mb-2">
-                  <span className="w-4 h-4 rounded-full border border-black/10" style={{ backgroundColor: opt.swatchLight }} />
+                  <span className="w-4 h-4 rounded-full border border-white/70" style={{ backgroundColor: opt.swatchLight }} />
                   <span className="w-4 h-4 rounded-full" style={{ backgroundColor: opt.swatchAccent }} />
                 </div>
                 <p className="text-xs font-semibold truncate">{t.themes[opt.id].name}</p>
@@ -461,7 +520,7 @@ export function SettingsPage() {
       {/* Profile Customization & Avatars */}
       <form
         onSubmit={handleSaveProfile}
-        className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 space-y-5"
+        className="rounded-[30px] glass-surface p-6 sm:p-7 space-y-5"
       >
         <h2 className="font-display text-2xl font-semibold">{t.settings.profileTitle}</h2>
 
@@ -525,7 +584,7 @@ export function SettingsPage() {
               required
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
             />
           </div>
           <div>
@@ -537,7 +596,7 @@ export function SettingsPage() {
               value={nickname}
               onChange={(e) => setNickname(e.target.value)}
               placeholder={t.settings.nicknamePlaceholder}
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
             />
           </div>
           <div>
@@ -548,7 +607,7 @@ export function SettingsPage() {
               type="date"
               value={birthday}
               onChange={(e) => setBirthday(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
             />
           </div>
         </div>
@@ -562,13 +621,13 @@ export function SettingsPage() {
             value={bio}
             onChange={(e) => setBio(e.target.value)}
             placeholder={t.settings.bioPlaceholder}
-            className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
           />
         </div>
 
         <button
           type="submit"
-          className="px-5 py-2.5 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px]"
+          className="px-5 py-2.5 rounded-2xl glass-accent text-sm font-semibold min-h-[44px]"
         >
           {t.settings.saveProfile}
         </button>
@@ -576,7 +635,7 @@ export function SettingsPage() {
 
       {/* Couple Space Settings & Invitations */}
       {couple && (
-        <section className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 space-y-6">
+        <section className="rounded-[30px] glass-surface p-6 sm:p-7 space-y-6">
           <form onSubmit={handleSaveCouple} className="space-y-4">
             <h2 className="font-display text-2xl font-semibold">{t.settings.coupleDetailsTitle}</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -589,7 +648,7 @@ export function SettingsPage() {
                   required
                   value={spaceName}
                   onChange={(e) => setSpaceName(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                  className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
                 />
               </div>
               <div>
@@ -601,7 +660,7 @@ export function SettingsPage() {
                   required
                   value={togetherSince}
                   onChange={(e) => setTogetherSince(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                  className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
                 />
               </div>
               <div>
@@ -613,19 +672,19 @@ export function SettingsPage() {
                   required
                   value={anniversaryDate}
                   onChange={(e) => setAnniversaryDate(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                  className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
                 />
               </div>
             </div>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px]"
+              className="px-5 py-2.5 rounded-2xl glass-accent text-sm font-semibold min-h-[44px]"
             >
               {t.settings.updateDatesBtn}
             </button>
           </form>
 
-          <div className="pt-6 border-t border-[var(--border-hairline)]">
+          <div className="pt-6 border-t border-[var(--border-subtle-line)]">
             <div className="flex items-center justify-between gap-4 mb-3">
               <div>
                 <h3 className="text-base font-semibold">{t.settings.pairingInvitesTitle}</h3>
@@ -640,7 +699,7 @@ export function SettingsPage() {
               {!partner && (
                 <button
                   onClick={handleCreateInvite}
-                  className="px-4 py-2 rounded-xl border border-[var(--border-hairline)] text-xs font-semibold"
+                  className="px-4 py-2 rounded-2xl glass-subtle text-xs font-semibold"
                 >
                   {t.settings.newInviteCode}
                 </button>
@@ -652,7 +711,7 @@ export function SettingsPage() {
                 {invitations.map((inv) => (
                   <div
                     key={inv.id}
-                    className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 py-3 flex items-center justify-between gap-3"
+                    className="rounded-2xl glass-subtle px-4 py-3 flex items-center justify-between gap-3"
                   >
                     <div>
                       <span className="font-mono-tabular text-sm font-semibold">{inv.code}</span>
@@ -697,7 +756,7 @@ export function SettingsPage() {
       )}
 
       {/* Security, Account Recovery & Backend Info */}
-      <section className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 space-y-6">
+      <section className="rounded-[30px] glass-surface p-6 sm:p-7 space-y-6">
         <div className="flex items-center gap-2">
           <Shield className="w-5 h-5 text-[var(--accent-primary)]" />
           <h2 className="font-display text-2xl font-semibold">{t.settings.securityTitle}</h2>
@@ -713,7 +772,7 @@ export function SettingsPage() {
               required
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
             />
           </div>
           <div>
@@ -726,12 +785,12 @@ export function SettingsPage() {
               minLength={8}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
             />
           </div>
           <button
             type="submit"
-            className="px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] text-sm font-semibold min-h-[44px]"
+            className="px-4 py-2.5 rounded-2xl glass-subtle text-sm font-semibold min-h-[44px]"
           >
             {t.settings.updatePasswordBtn}
           </button>
@@ -750,19 +809,19 @@ export function SettingsPage() {
                 value={newRecoveryPhrase}
                 onChange={(e) => setNewRecoveryPhrase(e.target.value)}
                 placeholder={t.settings.newPhrasePlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
             <button
               type="submit"
-              className="px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] text-sm font-semibold min-h-[44px]"
+              className="px-4 py-2.5 rounded-2xl glass-subtle text-sm font-semibold min-h-[44px]"
             >
               {t.settings.updatePhraseBtn}
             </button>
           </form>
         )}
 
-        <div className="pt-4 border-t border-[var(--border-hairline)] text-xs text-[var(--text-secondary)]">
+        <div className="pt-4 border-t border-[var(--border-subtle-line)] text-xs text-[var(--text-secondary)]">
           <p className="font-semibold text-[var(--text-primary)]">
             {t.settings.activeBackendLabel}{' '}
             {backendMode === 'supabase' ? t.settings.backendSupabase : t.settings.backendLocal}
@@ -778,32 +837,32 @@ export function SettingsPage() {
         </div>
 
         {/* Unpair & Sign Out */}
-        <div className="pt-4 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-4">
+        <div className="pt-4 border-t border-[var(--border-subtle-line)] flex flex-wrap items-center justify-between gap-4">
           {couple && (
             <div>
               {!confirmUnpair ? (
                 <button
                   type="button"
                   onClick={() => setConfirmUnpair(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-300 text-rose-600 text-xs font-semibold min-h-[44px]"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border border-rose-300/80 glass-subtle text-rose-600 dark:text-rose-300 text-xs font-semibold min-h-[44px]"
                 >
                   <Unlink className="w-4 h-4" />
                   <span>{t.settings.unpairBtn}</span>
                 </button>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-rose-600 font-medium">{t.settings.leaveConfirmQuestion}</span>
+                  <span className="text-xs text-rose-600 dark:text-rose-300 font-medium">{t.settings.leaveConfirmQuestion}</span>
                   <button
                     type="button"
                     onClick={handleLeaveSpace}
-                    className="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold"
+                    className="px-3.5 py-2 rounded-2xl bg-rose-600 text-white text-xs font-semibold"
                   >
                     {t.settings.confirmLeaveBtn}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmUnpair(false)}
-                    className="px-3 py-2 rounded-xl border border-[var(--border-hairline)] text-xs"
+                    className="px-3 py-2 rounded-2xl glass-subtle text-xs"
                   >
                     {t.common.cancel}
                   </button>
@@ -815,7 +874,7 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={handleSignOut}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm font-medium min-h-[44px]"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl glass-subtle text-sm font-medium min-h-[44px]"
           >
             <LogOut className="w-4 h-4" />
             <span>{t.common.signOut}</span>
@@ -823,8 +882,8 @@ export function SettingsPage() {
         </div>
 
         {/* Permanent Account Deletion */}
-        <div className="pt-5 border-t border-[var(--border-hairline)]">
-          <div className="rounded-2xl border border-rose-300/80 dark:border-rose-900/70 bg-rose-50/60 dark:bg-rose-950/25 p-4 sm:p-5 space-y-3">
+        <div className="pt-5 border-t border-[var(--border-subtle-line)]">
+          <div className="rounded-3xl border border-rose-300/80 dark:border-rose-900/70 bg-rose-50/55 dark:bg-rose-950/30 backdrop-blur-md p-4 sm:p-5 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold text-rose-700 dark:text-rose-300">
@@ -838,7 +897,7 @@ export function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteOpen(true)}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
                 >
                   <Trash2 className="w-4 h-4" />
                   <span>{t.settings.deleteAccountBtn}</span>
@@ -857,7 +916,7 @@ export function SettingsPage() {
                     value={deleteConfirmText}
                     onChange={(e) => setDeleteConfirmText(e.target.value)}
                     placeholder={t.settings.deleteConfirmPlaceholder}
-                    className="w-full sm:max-w-xs rounded-xl border border-rose-300 dark:border-rose-800 bg-[var(--bg-surface)] px-3.5 py-2 text-sm text-[var(--text-primary)] font-mono-tabular"
+                    className="w-full sm:max-w-xs rounded-2xl glass-input border-rose-300/80 dark:border-rose-800 px-3.5 py-2 text-sm text-[var(--text-primary)] font-mono-tabular"
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -865,7 +924,7 @@ export function SettingsPage() {
                     type="button"
                     disabled={deleteConfirmText.trim().toUpperCase() !== 'DELETE' || deletingAccount}
                     onClick={handleDeleteAccount}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors disabled:opacity-50 min-h-[44px]"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors disabled:opacity-50 min-h-[44px]"
                   >
                     <Trash2 className="w-4 h-4" />
                     <span>{deletingAccount ? t.settings.deletingAccountBtn : t.settings.confirmDeleteBtn}</span>
@@ -877,7 +936,7 @@ export function SettingsPage() {
                       setConfirmDeleteOpen(false);
                       setDeleteConfirmText('');
                     }}
-                    className="px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium min-h-[44px]"
+                    className="px-4 py-2.5 rounded-2xl glass-subtle text-xs font-medium min-h-[44px]"
                   >
                     {t.common.cancel}
                   </button>

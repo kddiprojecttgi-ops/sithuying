@@ -359,7 +359,7 @@ export function DashboardPage() {
             {weatherStatus === 'denied' && (
               <button
                 onClick={() => fetchWeatherFromLocation(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl glass-subtle text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 <MapPin className="w-3.5 h-3.5" />
                 <span>{t.dashboard.enableWeather}</span>
@@ -368,7 +368,7 @@ export function DashboardPage() {
             {ENABLE_PRIVATE_CHAT && (
               <button
                 onClick={() => navigate('chat')}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-medium transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl glass-accent text-sm font-semibold whitespace-nowrap shrink-0 min-h-[44px]"
               >
                 <MessageCircleHeart className="w-4 h-4" />
                 <span>{t.dashboard.openPrivateChat}</span>
@@ -380,7 +380,7 @@ export function DashboardPage() {
 
       {/* Partner Pairing Banner (Only if 2nd partner hasn't joined yet) */}
       {!partner && (
-        <section className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--accent-soft)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <section className="rounded-[30px] glass-soft p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-2xl font-semibold text-[var(--text-primary)]">
               {t.dashboard.inviteBannerTitle}
@@ -390,7 +390,7 @@ export function DashboardPage() {
           <div className="flex items-center gap-3 shrink-0">
             {inviteCode ? (
               <>
-                <span className="font-mono-tabular text-lg font-semibold px-4 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)]">
+                <span className="font-mono-tabular text-lg font-semibold px-4 py-2 rounded-2xl glass-subtle">
                   {inviteCode}
                 </span>
                 <button
@@ -399,7 +399,7 @@ export function DashboardPage() {
                     setCopiedInvite(true);
                     window.setTimeout(() => setCopiedInvite(false), 1800);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-ink)] text-xs font-semibold min-h-[44px]"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl glass-accent text-xs font-semibold min-h-[44px]"
                 >
                   {copiedInvite ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                   <span>{copiedInvite ? t.common.copied : t.common.copy}</span>
@@ -408,7 +408,7 @@ export function DashboardPage() {
             ) : (
               <button
                 onClick={handleGenerateInvite}
-                className="px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px]"
+                className="px-4 py-2.5 rounded-2xl glass-accent text-sm font-semibold min-h-[44px]"
               >
                 {t.dashboard.generateInviteCode}
               </button>
@@ -419,7 +419,7 @@ export function DashboardPage() {
 
       {/* Main Focal Couple Hero Card */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 flex flex-col justify-between">
+        <div className="lg:col-span-7 rounded-[30px] glass-surface p-6 sm:p-7 flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-6">
             {/* Couple Avatars */}
             <div className="flex items-center gap-4">
@@ -428,13 +428,13 @@ export function DashboardPage() {
                   src={user?.avatar_url || GENERATED_ASSETS.avatarLuna}
                   alt={myName}
                   referrerPolicy="no-referrer"
-                  className="w-16 h-16 rounded-full object-cover border-2 border-[var(--bg-surface)] bg-[var(--bg-subtle)]"
+                  className="w-16 h-16 rounded-full object-cover border-2 border-white/80 dark:border-pink-200/30 shadow-md bg-[var(--bg-subtle)]"
                 />
                 <img
                   src={partner?.profile?.avatar_url || GENERATED_ASSETS.avatarSol}
                   alt={partnerName}
                   referrerPolicy="no-referrer"
-                  className="w-16 h-16 rounded-full object-cover border-2 border-[var(--bg-surface)] bg-[var(--bg-subtle)]"
+                  className="w-16 h-16 rounded-full object-cover border-2 border-white/80 dark:border-pink-200/30 shadow-md bg-[var(--bg-subtle)]"
                 />
               </div>
 
@@ -480,15 +480,15 @@ export function DashboardPage() {
           </div>
 
           {/* Virtual Hug & Miss You Actions */}
-          <div className="mt-7 pt-6 border-t border-[var(--border-hairline)] flex flex-wrap items-center gap-3 relative">
+          <div className="mt-7 pt-6 border-t border-[var(--border-subtle-line)] flex flex-wrap items-center gap-3 relative">
             <div className="relative">
               {hugRipple && (
-                <span className="absolute inset-0 rounded-xl bg-[var(--accent-primary)]/30 animate-hug-ripple pointer-events-none" />
+                <span className="absolute inset-0 rounded-2xl bg-[var(--accent-primary)]/35 animate-hug-ripple pointer-events-none" />
               )}
               <button
                 onClick={() => handleAffection('virtual_hug')}
                 disabled={sendingAction !== null}
-                className="relative inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-semibold transition-colors min-h-[44px] whitespace-nowrap disabled:opacity-60"
+                className="relative inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl glass-accent text-sm font-semibold min-h-[44px] whitespace-nowrap disabled:opacity-60"
               >
                 <Heart className="w-4 h-4" />
                 <span>{sendingAction === 'virtual_hug' ? t.dashboard.sending : t.dashboard.sendVirtualHug}</span>
@@ -498,7 +498,7 @@ export function DashboardPage() {
             <button
               onClick={() => handleAffection('miss_you')}
               disabled={sendingAction !== null}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-sm font-medium transition-colors min-h-[44px] whitespace-nowrap disabled:opacity-60"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl glass-subtle hover:bg-white/60 dark:hover:bg-white/10 text-[var(--text-primary)] text-sm font-medium transition-colors min-h-[44px] whitespace-nowrap disabled:opacity-60"
             >
               <Sparkles className="w-4 h-4 text-[var(--accent-primary)]" />
               <span>{sendingAction === 'miss_you' ? t.dashboard.sending : t.dashboard.iMissYou}</span>
@@ -507,7 +507,7 @@ export function DashboardPage() {
         </div>
 
         {/* Anniversary Countdown & Weather Card */}
-        <div className="lg:col-span-5 rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7 flex flex-col justify-between">
+        <div className="lg:col-span-5 rounded-[30px] glass-surface p-6 sm:p-7 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
               <span>{t.dashboard.nextAnniversary}</span>
@@ -515,19 +515,19 @@ export function DashboardPage() {
             </div>
 
             <div className="grid grid-cols-3 gap-3 mt-4">
-              <div className="rounded-2xl bg-[var(--bg-subtle)] p-3.5 text-center">
+              <div className="rounded-2xl glass-subtle p-3.5 text-center">
                 <p className="font-mono-tabular text-2xl sm:text-3xl font-semibold text-[var(--text-primary)]">
                   {countdown?.days ?? 0}
                 </p>
                 <p className="text-[11px] text-[var(--text-secondary)] mt-1">{t.common.daysUnit}</p>
               </div>
-              <div className="rounded-2xl bg-[var(--bg-subtle)] p-3.5 text-center">
+              <div className="rounded-2xl glass-subtle p-3.5 text-center">
                 <p className="font-mono-tabular text-2xl sm:text-3xl font-semibold text-[var(--text-primary)]">
                   {countdown?.hours ?? 0}
                 </p>
                 <p className="text-[11px] text-[var(--text-secondary)] mt-1">{t.common.hoursUnit}</p>
               </div>
-              <div className="rounded-2xl bg-[var(--bg-subtle)] p-3.5 text-center">
+              <div className="rounded-2xl glass-subtle p-3.5 text-center">
                 <p className="font-mono-tabular text-2xl sm:text-3xl font-semibold text-[var(--text-primary)]">
                   {countdown?.minutes ?? 0}
                 </p>
@@ -539,7 +539,7 @@ export function DashboardPage() {
             </p>
           </div>
 
-          <div className="mt-6 pt-5 border-t border-[var(--border-hairline)] flex items-center justify-between">
+          <div className="mt-6 pt-5 border-t border-[var(--border-subtle-line)] flex items-center justify-between">
             <div className="flex items-center gap-3">
               <CloudSun className="w-5 h-5 text-[var(--accent-primary)]" />
               <div>
@@ -570,8 +570,8 @@ export function DashboardPage() {
       </section>
 
       {/* Daily Mood Sync Section */}
-      <section className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-7">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[var(--border-hairline)]">
+      <section className="rounded-[30px] glass-surface p-6 sm:p-7">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[var(--border-subtle-line)]">
           <div>
             <h2 className="font-display text-2xl font-semibold">{t.dashboard.moodBoardTitle}</h2>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">{t.dashboard.moodBoardSub}</p>
@@ -586,7 +586,7 @@ export function DashboardPage() {
                   : t.dashboard.moodNotSet}
               </span>
             </div>
-            <div className="h-8 w-px bg-[var(--border-hairline)] hidden sm:block" />
+            <div className="h-8 w-px bg-[var(--border-subtle-line)] hidden sm:block" />
             <div>
               <span className="text-xs text-[var(--text-secondary)] block">{partnerName}</span>
               <span className="font-medium">
@@ -607,7 +607,7 @@ export function DashboardPage() {
             value={moodNote}
             onChange={(e) => setMoodNote(e.target.value)}
             placeholder={t.dashboard.moodNotePlaceholder}
-            className="flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring-focus)]"
+            className="flex-1 rounded-2xl glass-input px-3.5 py-2.5 text-sm"
           />
         </div>
 
@@ -619,10 +619,10 @@ export function DashboardPage() {
               <button
                 key={m.key}
                 onClick={() => handleSelectMood(m.key)}
-                className={`p-3 rounded-2xl border text-left transition-colors min-h-[44px] ${
+                className={`p-3 rounded-2xl text-left transition-all min-h-[44px] ${
                   active
-                    ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-                    : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-subtle)]'
+                    ? 'glass-soft text-[var(--accent-primary)] font-semibold'
+                    : 'glass-subtle hover:bg-white/60 dark:hover:bg-white/10'
                 }`}
               >
                 <span className="text-lg block">{m.emoji}</span>
@@ -635,7 +635,7 @@ export function DashboardPage() {
 
       {/* Bottom 2-Column Preview: Letters & Upcoming Plans */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+        <div className="rounded-[30px] glass-surface p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-display text-2xl font-semibold">{t.dashboard.sealedLettersTitle}</h2>
             <button
@@ -662,7 +662,7 @@ export function DashboardPage() {
                 <button
                   key={l.id}
                   onClick={() => navigate('letters')}
-                  className="w-full text-left p-3.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent-primary)] transition-colors flex items-center justify-between gap-3"
+                  className="w-full text-left p-3.5 rounded-2xl glass-subtle hover:bg-white/60 dark:hover:bg-white/10 transition-colors flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-semibold truncate">{l.title}</p>
@@ -679,7 +679,7 @@ export function DashboardPage() {
           )}
         </div>
 
-        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+        <div className="rounded-[30px] glass-surface p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-display text-2xl font-semibold">{t.dashboard.upcomingPlansTitle}</h2>
             <button
@@ -705,7 +705,7 @@ export function DashboardPage() {
               {upcomingEvents.map((ev) => (
                 <div
                   key={ev.id}
-                  className="p-3.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] flex items-center justify-between gap-3"
+                  className="p-3.5 rounded-2xl glass-subtle flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-semibold truncate">{ev.title}</p>

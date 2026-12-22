@@ -104,7 +104,7 @@ export function BucketListPage() {
         </div>
         <button
           onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px] whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl glass-accent text-sm font-semibold min-h-[44px] whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>{t.bucket.addDream}</span>
@@ -118,8 +118,8 @@ export function BucketListPage() {
             onClick={() => setFilter(c)}
             className={`px-3.5 py-2 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 min-h-[40px] ${
               filter === c
-                ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)]'
-                : 'bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                ? 'glass-accent'
+                : 'bg-[var(--bg-surface)] border border-[var(--border-subtle-line)] text-[var(--text-secondary)]'
             }`}
           >
             {t.bucket.categories[c]}
@@ -130,7 +130,7 @@ export function BucketListPage() {
       {showForm && (
         <form
           onSubmit={handleCreate}
-          className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4"
+          className="rounded-[30px] glass-surface p-6 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="font-display text-2xl font-semibold">{t.bucket.formTitle}</h2>
@@ -149,7 +149,7 @@ export function BucketListPage() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={t.bucket.dreamPlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
@@ -159,7 +159,7 @@ export function BucketListPage() {
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as BucketListItem['category'])}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               >
                 <option value="Travel">{t.bucket.categories.Travel}</option>
                 <option value="Adventures">{t.bucket.categories.Adventures}</option>
@@ -177,7 +177,7 @@ export function BucketListPage() {
                 value={targetSeason}
                 onChange={(e) => setTargetSeason(e.target.value)}
                 placeholder={t.bucket.seasonPlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
           </div>
@@ -190,12 +190,12 @@ export function BucketListPage() {
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t.bucket.detailsPlaceholder}
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
             />
           </div>
           <button
             type="submit"
-            className="px-5 py-2.5 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px]"
+            className="px-5 py-2.5 rounded-xl glass-accent text-sm font-semibold min-h-[44px]"
           >
             {t.bucket.saveDream}
           </button>
@@ -205,7 +205,7 @@ export function BucketListPage() {
       {loading ? (
         <p className="text-sm text-[var(--text-secondary)] py-10 text-center">{t.bucket.loadingDreams}</p>
       ) : visible.length === 0 ? (
-        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-12 text-center">
+        <div className="rounded-[30px] glass-surface p-12 text-center">
           <Compass className="w-6 h-6 text-[var(--text-muted)] mx-auto mb-2" />
           <p className="font-display text-2xl font-semibold">{t.bucket.emptyTitle}</p>
           <p className="text-sm text-[var(--text-secondary)] mt-1 leading-relaxed">{t.bucket.emptySub}</p>
@@ -215,7 +215,7 @@ export function BucketListPage() {
           {visible.map((item) => (
             <div
               key={item.id}
-              className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 flex flex-col justify-between"
+              className="rounded-[30px] glass-surface p-6 flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
@@ -252,7 +252,7 @@ export function BucketListPage() {
                 )}
               </div>
 
-              <div className="mt-5 pt-3 border-t border-[var(--border-hairline)] flex items-center justify-between">
+              <div className="mt-5 pt-3 border-t border-[var(--border-subtle-line)] flex items-center justify-between">
                 {item.is_completed ? (
                   <button
                     onClick={() => handleReopen(item.id)}
@@ -286,7 +286,7 @@ export function BucketListPage() {
           <form
             onSubmit={handleConfirmComplete}
             onClick={(e) => e.stopPropagation()}
-            className="max-w-md w-full rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4"
+            className="max-w-md w-full rounded-[30px] glass-surface p-6 space-y-4"
           >
             <h2 className="font-display text-2xl font-semibold">{t.bucket.modalTitle}</h2>
             <p className="text-sm text-[var(--text-secondary)]">
@@ -297,19 +297,19 @@ export function BucketListPage() {
               value={memoryNote}
               onChange={(e) => setMemoryNote(e.target.value)}
               placeholder={t.bucket.modalPlaceholder}
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setCompletingItem(null)}
-                className="px-4 py-2 rounded-xl border border-[var(--border-hairline)] text-xs font-medium"
+                className="px-4 py-2 rounded-xl border border-[var(--border-subtle-line)] text-xs font-medium"
               >
                 {t.common.cancel}
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-ink)] text-xs font-semibold"
+                className="px-4 py-2 rounded-xl glass-accent text-xs font-semibold"
               >
                 {t.bucket.saveMemory}
               </button>

@@ -122,10 +122,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const partnerName = partner?.nickname || partner?.profile?.nickname || partner?.profile?.display_name;
 
   return (
-    <div className="min-h-dvh flex flex-col lg:flex-row bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Desktop Left Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 border-r border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="px-5 pt-6 pb-4 border-b border-[var(--border-hairline)]">
+    <div className="min-h-dvh flex flex-col lg:flex-row text-[var(--text-primary)]">
+      {/* Desktop Floating iOS 27 Liquid Glass Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-4 lg:left-4 rounded-[30px] glass-surface overflow-hidden z-20">
+        <div className="px-5 pt-6 pb-4 border-b border-[var(--border-subtle-line)]">
           <button
             onClick={() => navigate('dashboard')}
             className="text-left w-full group focus-visible:outline-none"
@@ -139,7 +139,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <>
                 <span
                   className={`inline-block w-2 h-2 rounded-full ${
-                    partnerOnline ? 'bg-emerald-500' : 'bg-[var(--text-muted)]'
+                    partnerOnline ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]' : 'bg-[var(--text-muted)]'
                   }`}
                   aria-hidden="true"
                 />
@@ -161,10 +161,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 key={item.route}
                 onClick={() => navigate(item.route)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-medium transition-all whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+                    ? 'glass-soft text-[var(--accent-primary)] font-semibold'
+                    : 'text-[var(--text-secondary)] hover:bg-white/35 dark:hover:bg-white/10 hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -174,11 +174,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-4 border-t border-[var(--border-hairline)] space-y-2.5">
+        <div className="p-4 border-t border-[var(--border-subtle-line)] space-y-2.5">
           <button
             onClick={handleQuickHug}
             disabled={sendingAffection}
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-medium transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl glass-accent text-sm font-semibold whitespace-nowrap shrink-0 disabled:opacity-60"
           >
             <Heart className="w-4 h-4 shrink-0" />
             <span>{t.shell.sendVirtualHug}</span>
@@ -187,7 +187,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center justify-between gap-2 pt-1">
             <button
               onClick={toggleDark}
-              className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors truncate"
+              className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-medium text-[var(--text-secondary)] hover:bg-white/35 dark:hover:bg-white/10 hover:text-[var(--text-primary)] transition-colors truncate"
               aria-label={t.shell.toggleDarkMode}
             >
               {settings?.dark_mode ? <Sun className="w-4 h-4 shrink-0" /> : <Moon className="w-4 h-4 shrink-0" />}
@@ -199,7 +199,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 setNotifOpen((v) => !v);
                 if (!notifOpen && unreadNotifications > 0) void markNotificationsRead();
               }}
-              className="relative p-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors shrink-0"
+              className="relative p-2 rounded-xl text-[var(--text-secondary)] hover:bg-white/35 dark:hover:bg-white/10 hover:text-[var(--text-primary)] transition-colors shrink-0"
               aria-label={t.shell.notifications}
             >
               <Bell className="w-4 h-4" />
@@ -215,8 +215,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {/* Mobile Compact Sticky Top Bar (52px + safe-area-inset-top) */}
-      <header className="lg:hidden sticky top-0 z-30 pt-safe border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/90 backdrop-blur-md">
+      {/* Mobile Compact Translucent Glass Top Bar (52px + safe-area-inset-top) */}
+      <header className="lg:hidden sticky top-0 z-30 pt-safe glass-bar border-b">
         <div className="h-[52px] px-4 flex items-center justify-between gap-2">
           <button
             onClick={() => navigate('dashboard')}
@@ -230,7 +230,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <LanguageSwitcher compact />
             <button
               onClick={toggleDark}
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-[var(--text-secondary)]"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-2xl text-[var(--text-secondary)] hover:bg-white/30 dark:hover:bg-white/10 transition-colors"
               aria-label={t.shell.toggleDarkMode}
             >
               {settings?.dark_mode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
@@ -240,30 +240,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 setNotifOpen((v) => !v);
                 if (!notifOpen && unreadNotifications > 0) void markNotificationsRead();
               }}
-              className="relative min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-[var(--text-secondary)]"
+              className="relative min-w-[40px] min-h-[40px] flex items-center justify-center rounded-2xl text-[var(--text-secondary)] hover:bg-white/30 dark:hover:bg-white/10 transition-colors"
               aria-label={t.shell.notifications}
             >
               <Bell className="w-5 h-5" />
               {unreadNotifications > 0 && (
-                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--accent-primary)]" />
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--accent-primary)] shadow-[0_0_8px_var(--accent-primary)]" />
               )}
             </button>
           </div>
         </div>
       </header>
 
-      {/* Notification Drawer */}
+      {/* Frosted Glass Notification Drawer */}
       {notifOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/30 backdrop-blur-[2px]" onClick={() => setNotifOpen(false)}>
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/25 backdrop-blur-sm" onClick={() => setNotifOpen(false)}>
           <div
-            className="w-full max-w-sm bg-[var(--bg-surface)] h-full border-l border-[var(--border-hairline)] px-5 pt-safe-5 pb-safe overflow-y-auto"
+            className="w-full max-w-sm glass-drawer h-full border-l px-5 pt-safe-5 pb-safe overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-4 border-b border-[var(--border-hairline)]">
+            <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle-line)]">
               <h2 className="font-display text-2xl font-semibold">{t.shell.momentsAlerts}</h2>
               <button
                 onClick={() => setNotifOpen(false)}
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl hover:bg-[var(--bg-subtle)]"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-2xl glass-subtle"
                 aria-label={t.shell.closeNotifications}
               >
                 <X className="w-5 h-5" />
@@ -271,7 +271,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <div className="mt-4 space-y-3">
               {systemNotifPermission !== 'granted' && systemNotifPermission !== 'unsupported' && (
-                <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--accent-soft)] p-3.5 space-y-2.5">
+                <div className="rounded-2xl glass-soft p-3.5 space-y-2.5">
                   <div className="flex items-start gap-2.5">
                     <Bell className="w-4 h-4 text-[var(--accent-primary)] mt-0.5 shrink-0" />
                     <div className="min-w-0">
@@ -291,7 +291,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <button
                       type="button"
                       onClick={() => void enableSystemNotifications()}
-                      className="w-full py-2 px-3 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-xs font-semibold transition-colors min-h-[40px]"
+                      className="w-full py-2 px-3 rounded-xl glass-accent text-xs font-semibold min-h-[40px]"
                     >
                       {t.shell.enableSystemAlertsBtn}
                     </button>
@@ -307,7 +307,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 notifications.map((n) => (
                   <div
                     key={n.id}
-                    className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5"
+                    className="rounded-2xl glass-subtle p-3.5"
                   >
                     <p className="text-sm font-semibold">{n.title}</p>
                     {n.body && <p className="text-xs text-[var(--text-secondary)] mt-1">{n.body}</p>}
@@ -323,9 +323,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 lg:pl-64 pb-24 lg:pb-10">
+      <main className="flex-1 lg:pl-[18rem] pb-28 lg:pb-10">
         {onlineTogether && (
-          <div className="border-b border-[var(--border-hairline)] bg-[var(--accent-soft)] px-4 sm:px-8 py-2.5 text-xs sm:text-sm text-[var(--accent-primary)] flex items-center justify-between gap-4">
+          <div className="glass-soft border-x-0 border-t-0 px-4 sm:px-8 py-2.5 text-xs sm:text-sm text-[var(--accent-primary)] flex items-center justify-between gap-4">
             <span className="font-medium truncate">
               {formatTemplate(t.shell.onlineTogetherBanner, { name: partnerName || t.common.partner })}
             </span>
@@ -342,55 +342,59 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-8">{children}</div>
       </main>
 
-      {/* Mobile Bottom Navigation Bar */}
-      <nav
-        aria-label={t.nav.mobileNav}
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[var(--bg-surface)]/95 backdrop-blur-md border-t border-[var(--border-hairline)] pb-safe"
-      >
-        <div className="grid grid-cols-5 items-center h-14">
-          {primaryNav.slice(0, 4).map((item) => {
-            const Icon = item.icon;
-            const active = route === item.route;
-            return (
-              <button
-                key={item.route}
-                onClick={() => navigate(item.route)}
-                className={`flex flex-col items-center justify-center h-full min-h-[44px] px-1 transition-colors ${
-                  active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                <Icon className="w-5 h-5 shrink-0" />
-                <span className="text-[10px] font-medium mt-0.5 truncate max-w-[68px]">
-                  {item.shortLabel || item.label}
-                </span>
-              </button>
-            );
-          })}
-          <button
-            onClick={() => setMoreOpen(true)}
-            className={`flex flex-col items-center justify-center h-full min-h-[44px] px-1 transition-colors ${
-              secondaryNav.some((s) => s.route === route) || primaryNav.slice(4).some((p) => p.route === route)
-                ? 'text-[var(--accent-primary)]'
-                : 'text-[var(--text-secondary)]'
-            }`}
-          >
-            <MoreHorizontal className="w-5 h-5 shrink-0" />
-            <span className="text-[10px] font-medium mt-0.5 truncate max-w-[68px]">{t.nav.universe}</span>
-          </button>
-        </div>
-      </nav>
+      {/* Mobile Floating iOS 27 Liquid Glass Bottom Dock */}
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 px-4 pb-dock-safe pointer-events-none">
+        <nav
+          aria-label={t.nav.mobileNav}
+          className="pointer-events-auto max-w-md mx-auto rounded-[28px] glass-dock p-1.5"
+        >
+          <div className="grid grid-cols-5 items-center gap-1">
+            {primaryNav.slice(0, 4).map((item) => {
+              const Icon = item.icon;
+              const active = route === item.route;
+              return (
+                <button
+                  key={item.route}
+                  onClick={() => navigate(item.route)}
+                  className={`flex flex-col items-center justify-center rounded-[22px] h-12 min-h-[44px] px-1 transition-all ${
+                    active
+                      ? 'glass-soft text-[var(--accent-primary)] font-semibold'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Icon className="w-5 h-5 shrink-0" />
+                  <span className="text-[10px] font-medium mt-0.5 truncate max-w-[68px]">
+                    {item.shortLabel || item.label}
+                  </span>
+                </button>
+              );
+            })}
+            <button
+              onClick={() => setMoreOpen(true)}
+              className={`flex flex-col items-center justify-center rounded-[22px] h-12 min-h-[44px] px-1 transition-all ${
+                secondaryNav.some((s) => s.route === route) || primaryNav.slice(4).some((p) => p.route === route)
+                  ? 'glass-soft text-[var(--accent-primary)] font-semibold'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <MoreHorizontal className="w-5 h-5 shrink-0" />
+              <span className="text-[10px] font-medium mt-0.5 truncate max-w-[68px]">{t.nav.universe}</span>
+            </button>
+          </div>
+        </nav>
+      </div>
 
-      {/* Mobile "Universe" Bottom Sheet for Secondary Pages */}
+      {/* Mobile "Universe" Liquid Glass Bottom Sheet */}
       {moreOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-end"
+          className="lg:hidden fixed inset-0 z-50 bg-black/30 backdrop-blur-sm flex items-end"
           onClick={() => setMoreOpen(false)}
         >
           <div
-            className="w-full rounded-t-3xl bg-[var(--bg-surface)] border-t border-[var(--border-hairline)] p-5 pb-[calc(env(safe-area-inset-bottom,0px)+2rem)] max-h-[82dvh] overflow-y-auto"
+            className="w-full rounded-t-[32px] glass-drawer border-t p-5 pb-[calc(env(safe-area-inset-bottom,0px)+2rem)] max-h-[82dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-10 h-1 rounded-full bg-[var(--border-hairline)] mx-auto mb-4" />
+            <div className="w-10 h-1 rounded-full bg-[var(--text-muted)]/40 mx-auto mb-4" />
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h2 className="font-display text-2xl font-semibold">{couple?.name || t.nav.ourUniverse}</h2>
@@ -398,7 +402,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
               <button
                 onClick={() => setMoreOpen(false)}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[var(--bg-subtle)]"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl glass-subtle"
                 aria-label={t.nav.closeMenu}
               >
                 <X className="w-5 h-5" />
@@ -416,10 +420,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       navigate(item.route);
                       setMoreOpen(false);
                     }}
-                    className={`flex items-center gap-3 p-3.5 rounded-2xl border text-left min-h-[52px] transition-colors ${
+                    className={`flex items-center gap-3 p-3.5 rounded-2xl text-left min-h-[52px] transition-all ${
                       active
-                        ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)]'
-                        : 'bg-[var(--bg-canvas)] border-[var(--border-hairline)] text-[var(--text-primary)]'
+                        ? 'glass-soft text-[var(--accent-primary)] font-semibold'
+                        : 'glass-subtle text-[var(--text-primary)]'
                     }`}
                   >
                     <Icon className="w-5 h-5 shrink-0" />

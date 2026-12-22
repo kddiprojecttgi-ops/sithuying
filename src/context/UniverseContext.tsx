@@ -90,17 +90,25 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
   const settingsRef = useRef<UserSettings | null>(settings);
   const seenNotificationIdsRef = useRef<Set<string> | null>(null);
   const lastOnlineSystemNotifyAtRef = useRef<number>(0);
+  const routeRef = useRef<AppRoute>(route);
+  const supabaseActiveIdsRef = useRef<Set<string>>(new Set());
+  const wasVisibleSentRef = useRef<boolean>(false);
+  const lastSupabaseOnlinePushAtRef = useRef<number>(0);
 
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
 
   useEffect(() => {
+    routeRef.current = route;
+  }, [route]);
+
+  useEffect(() => {
     const current = getNotificationPermission();
     setSystemNotifPermission(current);
-    if (current === 'granted') {
-      void registerNotificationServiceWorker();
-    }
+    // Pre-register service worker immediately so iOS Safari/PWA pushManager.subscribe()
+    // can succeed directly after the user taps "Enable" inside a single gesture.
+    void registerNotificationServiceWorker();
   }, []);
 
   useEffect(() => {
@@ -203,11 +211,13 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
     return members.find((m) => m.user_id !== user.id) || null;
   }, [members, user]);
 
-  const loadPresenceAndNotifications = useCallback(async () => {
+  const isAppVisible = () =>
+    typeof document !== 'undefined' && document.visibilityState === 'visible';
+
+  const loadNotificationsOnly = useCallback(async () => {
     if (!user || !couple) return;
     try {
-      const [pres, notifs] = await Promise.all([api.getPresence(), api.getNotifications()]);
-      setPresence(pres);
+      const notifs = await api.getNotifications();
       setNotifications(notifs);
 
       if (seenNotificationIdsRef.current === null) {
@@ -232,34 +242,124 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
     }
   }, [couple, fireSystemAlert, pushToast, user]);
 
+  const loadPresenceOnly = useCallback(async () => {
+    if (!user || !couple) return;
+    try {
+      const pres = await api.getPresence();
+      if (isSupabaseConfigured) {
+        // Prefer live Supabase Realtime presence channel state so stale DB rows never keep a backgrounded user online.
+        const activeIds = supabaseActiveIdsRef.current;
+        setPresence(
+          pres.map((row) => ({
+            ...row,
+            is_online: activeIds.has(row.user_id),
+          }))
+        );
+      } else {
+        setPresence(pres);
+      }
+    } catch {
+      // silent
+    }
+  }, [couple, user]);
+
+  const loadPresenceAndNotifications = useCallback(async () => {
+    if (!user || !couple) return;
+    await Promise.all([loadPresenceOnly(), loadNotificationsOnly()]);
+  }, [couple, loadNotificationsOnly, loadPresenceOnly, user]);
+
   useEffect(() => {
-    void loadPresenceAndNotifications();
-  }, [loadPresenceAndNotifications]);
+    if (!user || !couple) return;
+    void loadNotificationsOnly();
+    if (isAppVisible()) {
+      void loadPresenceOnly();
+    }
+  }, [couple, loadNotificationsOnly, loadPresenceOnly, user]);
 
   useEffect(() => {
     if (!user || !couple) {
       seenNotificationIdsRef.current = null;
+      wasVisibleSentRef.current = false;
       return;
     }
-    if (isSupabaseConfigured && partner) {
+
+    const sendSupabaseOnlinePushIfNeeded = () => {
+      if (!isSupabaseConfigured || !partner || !isAppVisible()) return;
+      if (Date.now() - lastSupabaseOnlinePushAtRef.current < 45_000) return;
+      lastSupabaseOnlinePushAtRef.current = Date.now();
       const senderLabel = user.nickname || user.display_name || 'Your partner';
       void api.notifyPartnerPush({
         title: `${senderLabel} is online right now`,
         body: 'Tap to open Our Little Universe together.',
         tag: 'olu-partner-online',
       });
-    }
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        void loadPresenceAndNotifications();
+    };
+
+    const syncLocalWsPresence = (active: boolean) => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify({ event: 'presence', payload: { active, page: routeRef.current } })
+        );
       }
     };
-    document.addEventListener('visibilitychange', handleVisibility);
-    const timer = window.setInterval(() => {
+
+    const handleGoVisible = () => {
+      const becameVisible = !wasVisibleSentRef.current;
+      wasVisibleSentRef.current = true;
+      syncLocalWsPresence(true);
+      void api.updatePresence(true, routeRef.current);
+      if (becameVisible) {
+        sendSupabaseOnlinePushIfNeeded();
+      }
       void loadPresenceAndNotifications();
-    }, 20000);
+    };
+
+    const handleGoHidden = () => {
+      wasVisibleSentRef.current = false;
+      syncLocalWsPresence(false);
+      void api.updatePresence(false, routeRef.current);
+    };
+
+    if (isAppVisible()) {
+      handleGoVisible();
+    } else {
+      handleGoHidden();
+    }
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        handleGoVisible();
+      } else {
+        handleGoHidden();
+      }
+    };
+
+    const handlePageHide = () => {
+      handleGoHidden();
+    };
+
+    const handlePageShow = () => {
+      if (isAppVisible()) {
+        handleGoVisible();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
+
+    // Heartbeat only while actively visible in foreground — background tabs stay offline.
+    const timer = window.setInterval(() => {
+      if (!isAppVisible()) return;
+      syncLocalWsPresence(true);
+      void api.updatePresence(true, routeRef.current);
+      void loadPresenceAndNotifications();
+    }, 15000);
+
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
       window.clearInterval(timer);
     };
   }, [couple, loadPresenceAndNotifications, partner, user]);
@@ -353,7 +453,7 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
               body: row.body,
               tag: `olu-${row.type}-${row.id}`,
             });
-            void loadPresenceAndNotifications();
+            void loadNotificationsOnly();
           }
         )
         .on('broadcast', { event: 'typing' }, (payload) => {
@@ -366,10 +466,13 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
           const state = channel.presenceState();
           const activeIds = new Set<string>();
           Object.values(state).forEach((arr) => {
-            (arr as Array<{ user_id?: string }>).forEach((entry) => {
-              if (entry.user_id) activeIds.add(entry.user_id);
+            (arr as Array<{ user_id?: string; active?: boolean }>).forEach((entry) => {
+              if (entry.user_id && entry.active !== false) {
+                activeIds.add(entry.user_id);
+              }
             });
           });
+          supabaseActiveIdsRef.current = activeIds;
           setPresence(
             members.map((m) => ({
               user_id: m.user_id,
@@ -382,11 +485,31 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
         })
         .subscribe(async (status) => {
           if (status === 'SUBSCRIBED') {
-            await channel.track({ user_id: user.id });
+            if (isAppVisible()) {
+              await channel.track({ user_id: user.id, active: true });
+            } else {
+              await channel.untrack().catch(() => {});
+            }
           }
         });
 
+      const handleRealtimeVisibility = () => {
+        if (document.visibilityState === 'visible') {
+          void channel.track({ user_id: user.id, active: true });
+        } else {
+          void channel.untrack().catch(() => {});
+        }
+      };
+      const handleRealtimePageHide = () => {
+        void channel.untrack().catch(() => {});
+      };
+      document.addEventListener('visibilitychange', handleRealtimeVisibility);
+      window.addEventListener('pagehide', handleRealtimePageHide);
+
       return () => {
+        document.removeEventListener('visibilitychange', handleRealtimeVisibility);
+        window.removeEventListener('pagehide', handleRealtimePageHide);
+        void channel.untrack().catch(() => {});
         void client.removeChannel(channel);
       };
     }
@@ -401,6 +524,18 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
       const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
       wsRef.current = ws;
 
+      ws.onopen = () => {
+        // Immediately report true foreground state — background tabs MUST stay offline.
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(
+            JSON.stringify({
+              event: 'presence',
+              payload: { active: isAppVisible(), page: routeRef.current },
+            })
+          );
+        }
+      };
+
       ws.onmessage = (evt) => {
         try {
           const msg = JSON.parse(evt.data as string) as {
@@ -414,7 +549,7 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
               typingTimerRef.current = window.setTimeout(() => setPartnerTyping(false), 3200);
             }
           } else if (msg.event === 'sync:presence') {
-            void loadPresenceAndNotifications();
+            void loadPresenceOnly();
           } else if (msg.event === 'sync:couple') {
             void refreshSession();
           } else if (msg.event === 'sync:notifications') {
@@ -436,7 +571,8 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
                 tag: `olu-${String(msg.payload.type || 'notif')}-${String(msg.payload.id || Date.now())}`,
               });
             }
-            void loadPresenceAndNotifications();
+            // Refresh notifications ONLY — never update/ping online status when receiving a background notification.
+            void loadNotificationsOnly();
           } else if (msg.event.startsWith('sync:')) {
             bumpSync(msg.event.replace('sync:', ''));
           }
@@ -457,11 +593,16 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
       disposed = true;
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       if (wsRef.current) {
+        if (wsRef.current.readyState === WebSocket.OPEN) {
+          wsRef.current.send(
+            JSON.stringify({ event: 'presence', payload: { active: false, page: routeRef.current } })
+          );
+        }
         wsRef.current.close();
         wsRef.current = null;
       }
     };
-  }, [bumpSync, couple, fireSystemAlert, loadPresenceAndNotifications, members, pushToast, refreshSession, user]);
+  }, [bumpSync, couple, fireSystemAlert, loadNotificationsOnly, loadPresenceOnly, members, pushToast, refreshSession, user]);
 
   const partnerOnline = useMemo(() => {
     if (!partner) return false;
@@ -577,10 +718,10 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto rounded-2xl border px-4 py-3 shadow-lg transition-all duration-200 ${
+            className={`pointer-events-auto glass-surface rounded-2xl px-4 py-3 transition-all duration-200 ${
               t.tone === 'error'
-                ? 'bg-[var(--bg-surface)] border-rose-400 text-[var(--text-primary)]'
-                : 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--text-primary)]'
+                ? 'border-rose-400/70 dark:border-rose-500/50 text-[var(--text-primary)]'
+                : 'text-[var(--text-primary)]'
             }`}
           >
             <p className="text-sm font-semibold">{t.title}</p>

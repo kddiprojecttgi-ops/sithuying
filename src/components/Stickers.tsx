@@ -24,10 +24,10 @@ export const THEME_OPTIONS: Array<{
 }> = [
   {
     id: 'blush-cream',
-    name: 'Blush Cream',
-    description: 'Warm porcelain cream & dusty rose',
-    swatchLight: '#FAF7F5',
-    swatchAccent: '#BE4B68',
+    name: 'Pink Glass',
+    description: 'Luminous blush pink & frosted liquid glass',
+    swatchLight: '#FCE7F3',
+    swatchAccent: '#DB2777',
   },
   {
     id: 'lavender-dusk',

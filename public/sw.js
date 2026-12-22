@@ -1,4 +1,4 @@
-const DEFAULT_ICON = '/assets/aistudio/IMG_20261215_174632_317_87b882da.jpg';
+const DEFAULT_ICON = '/pwa-192x192.png';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -17,21 +17,29 @@ self.addEventListener('push', (event) => {
   }
 
   const title = payload.title || 'Our Little Universe';
-  const tag = payload.tag || 'our-little-universe';
   const body = payload.body || '';
   const url = payload.url || '/';
 
-  // Always call showNotification inside push handler (required by iOS Safari & Chrome userVisibleOnly)
+  // WebKit/iOS Safari requires showNotification() immediately inside waitUntil().
+  // Keep options minimal and compatible with Safari 16.4+ APNs Web Push.
+  const options = {
+    body,
+    icon: DEFAULT_ICON,
+    badge: DEFAULT_ICON,
+    data: { url },
+  };
+
+  if (payload.tag) {
+    options.tag = String(payload.tag);
+  }
+
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body,
-      icon: DEFAULT_ICON,
-      badge: DEFAULT_ICON,
-      tag,
-      renotify: Boolean(payload.tag),
-      vibrate: [140, 60, 140],
-      data: { url },
-    })
+    self.registration.showNotification(title, options).catch(() =>
+      self.registration.showNotification(title, {
+        body,
+        data: { url },
+      })
+    )
   );
 });
 

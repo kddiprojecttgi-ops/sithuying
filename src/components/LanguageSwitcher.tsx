@@ -12,7 +12,7 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
 
   return (
     <div
-      className="inline-flex items-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5 shrink-0"
+      className="inline-flex items-center rounded-2xl glass-subtle p-0.5 shrink-0"
       role="group"
       aria-label={t.common.languageLabel}
     >
@@ -25,9 +25,9 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
             type="button"
             onClick={() => setLanguage(opt.code)}
             aria-pressed={active}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all whitespace-nowrap ${
               active
-                ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold'
+                ? 'glass-accent font-semibold'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >

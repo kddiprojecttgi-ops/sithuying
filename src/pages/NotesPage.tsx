@@ -87,7 +87,7 @@ export function NotesPage() {
         </div>
         <button
           onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px] whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl glass-accent text-sm font-semibold min-h-[44px] whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>{t.notes.newNote}</span>
@@ -97,7 +97,7 @@ export function NotesPage() {
       {showForm && (
         <form
           onSubmit={handleCreate}
-          className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4"
+          className="rounded-[30px] glass-surface p-6 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="font-display text-2xl font-semibold">{t.notes.writeTitle}</h2>
@@ -117,7 +117,7 @@ export function NotesPage() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={t.notes.titlePlaceholder}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
@@ -128,7 +128,7 @@ export function NotesPage() {
                 type="date"
                 value={revealAfter}
                 onChange={(e) => setRevealAfter(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
               />
             </div>
           </div>
@@ -143,7 +143,7 @@ export function NotesPage() {
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder={t.notes.secretMessagePlaceholder}
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+              className="w-full rounded-2xl glass-input px-3.5 py-2.5 text-sm"
             />
           </div>
 
@@ -160,7 +160,7 @@ export function NotesPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2.5 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-ink)] text-sm font-semibold min-h-[44px]"
+              className="px-5 py-2.5 rounded-xl glass-accent text-sm font-semibold min-h-[44px]"
             >
               {submitting ? t.notes.saving : t.notes.saveNote}
             </button>
@@ -171,7 +171,7 @@ export function NotesPage() {
       {loading ? (
         <p className="text-sm text-[var(--text-secondary)] py-10 text-center">{t.notes.loadingNotes}</p>
       ) : notes.length === 0 ? (
-        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-12 text-center">
+        <div className="rounded-[30px] glass-surface p-12 text-center">
           <Lock className="w-6 h-6 text-[var(--text-muted)] mx-auto mb-2" />
           <p className="font-display text-2xl font-semibold">{t.notes.emptyTitle}</p>
           <p className="text-sm text-[var(--text-secondary)] mt-1 leading-relaxed">{t.notes.emptySub}</p>
@@ -183,7 +183,7 @@ export function NotesPage() {
             return (
               <div
                 key={n.id}
-                className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 flex flex-col justify-between"
+                className="rounded-[30px] glass-surface p-6 flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
@@ -214,7 +214,7 @@ export function NotesPage() {
                   </p>
                 </div>
 
-                <div className="mt-5 pt-3 border-t border-[var(--border-hairline)] text-xs text-[var(--text-muted)] flex items-center justify-between">
+                <div className="mt-5 pt-3 border-t border-[var(--border-subtle-line)] text-xs text-[var(--text-muted)] flex items-center justify-between">
                   <span>
                     {n.author_id === user?.id ? t.common.byYou : formatTemplate(t.common.byPartner, { name: partnerName })}
                   </span>

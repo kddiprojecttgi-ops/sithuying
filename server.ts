@@ -26,6 +26,7 @@ import {
   verifySupabaseCaller,
 } from './server/supabaseAdmin.ts';
 import {
+  getPushSubscriptionStats,
   getVapidPublicKey,
   removeAllPushSubscriptionsForUser,
   removePushSubscription,
@@ -65,8 +66,113 @@ const upload = multer({
 
 // Active WebSocket connections mapped by coupleId -> Map<userId, Set<WebSocket>>
 const wsClientsByCouple = new Map<string, Map<string, Set<WebSocket>>>();
-const wsUserMap = new WeakMap<WebSocket, { userId: string; coupleId: string | null }>();
+const wsUserMap = new WeakMap<
+  WebSocket,
+  { userId: string; coupleId: string | null; isActive: boolean; lastHeartbeatAt: number }
+>();
 const lastOnlinePushAt = new Map<string, number>();
+const activePresenceState = new Map<string, { coupleId: string; lastActiveAt: number }>();
+const PRESENCE_STALE_MS = 45_000;
+
+function hasActiveVisibleSocket(coupleId: string, userId: string, nowMs = Date.now()): boolean {
+  const coupleMap = wsClientsByCouple.get(coupleId);
+  const userSet = coupleMap?.get(userId);
+  if (userSet) {
+    for (const sock of userSet) {
+      if (sock.readyState !== WebSocket.OPEN) continue;
+      const meta = wsUserMap.get(sock);
+      if (meta && meta.isActive && nowMs - meta.lastHeartbeatAt <= PRESENCE_STALE_MS) {
+        return true;
+      }
+    }
+  }
+  const restState = activePresenceState.get(userId);
+  if (restState && restState.coupleId === coupleId && nowMs - restState.lastActiveAt <= PRESENCE_STALE_MS) {
+    return true;
+  }
+  return false;
+}
+
+function getActiveOnlineCount(coupleId: string, nowMs = Date.now()): number {
+  const coupleMap = wsClientsByCouple.get(coupleId);
+  const ids = new Set<string>();
+  if (coupleMap) {
+    for (const uid of coupleMap.keys()) {
+      if (hasActiveVisibleSocket(coupleId, uid, nowMs)) ids.add(uid);
+    }
+  }
+  for (const [uid, st] of activePresenceState.entries()) {
+    if (st.coupleId === coupleId && nowMs - st.lastActiveAt <= PRESENCE_STALE_MS) {
+      ids.add(uid);
+    }
+  }
+  return ids.size;
+}
+
+function setUserActivePresence(userId: string, coupleId: string, active: boolean, page?: string): void {
+  const nowMs = Date.now();
+  const wasOnline = hasActiveVisibleSocket(coupleId, userId, nowMs);
+
+  if (active) {
+    activePresenceState.set(userId, { coupleId, lastActiveAt: nowMs });
+  } else {
+    activePresenceState.delete(userId);
+  }
+
+  const isNowOnline = hasActiveVisibleSocket(coupleId, userId, nowMs);
+
+  if (page) {
+    db.prepare(
+      `INSERT INTO user_presence (user_id, couple_id, is_online, current_page, last_seen_at, updated_at)
+       VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
+       ON CONFLICT(user_id) DO UPDATE SET
+         couple_id = excluded.couple_id,
+         is_online = excluded.is_online,
+         current_page = excluded.current_page,
+         last_seen_at = datetime('now'),
+         updated_at = datetime('now')`
+    ).run(userId, coupleId, isNowOnline ? 1 : 0, page);
+  } else {
+    db.prepare(
+      `INSERT INTO user_presence (user_id, couple_id, is_online, last_seen_at, updated_at)
+       VALUES (?, ?, ?, datetime('now'), datetime('now'))
+       ON CONFLICT(user_id) DO UPDATE SET
+         couple_id = excluded.couple_id,
+         is_online = excluded.is_online,
+         last_seen_at = datetime('now'),
+         updated_at = datetime('now')`
+    ).run(userId, coupleId, isNowOnline ? 1 : 0);
+  }
+
+  if (wasOnline !== isNowOnline) {
+    broadcastToCouple(coupleId, 'sync:presence', {
+      userId,
+      isOnline: isNowOnline,
+      onlineTogether: getActiveOnlineCount(coupleId, nowMs) >= 2,
+    });
+  }
+
+  if (!wasOnline && isNowOnline) {
+    const lastPush = lastOnlinePushAt.get(userId) || 0;
+    if (nowMs - lastPush > 45_000) {
+      lastOnlinePushAt.set(userId, nowMs);
+      const partner = db
+        .prepare(`SELECT user_id FROM couple_members WHERE couple_id = ? AND user_id != ? AND status = 'active' LIMIT 1`)
+        .get(coupleId, userId) as { user_id: string } | undefined;
+      if (partner) {
+        const sender = db.prepare(`SELECT display_name, nickname FROM profiles WHERE id = ?`).get(userId) as
+          | { display_name: string; nickname: string | null }
+          | undefined;
+        const senderLabel = sender?.nickname || sender?.display_name || 'Your partner';
+        void sendPushToUser(partner.user_id, {
+          title: `${senderLabel} is online right now`,
+          body: 'Tap to open Our Little Universe together.',
+          tag: 'olu-partner-online',
+        });
+      }
+    }
+  }
+}
 
 function getActiveCoupleIdForUser(userId: string): string | null {
   const row = db
@@ -390,10 +496,6 @@ app.post('/api/auth/login', requireCsrfHeader, (req, res) => {
     return;
   }
 
-  db.prepare(`UPDATE user_presence SET is_online = 1, last_seen_at = datetime('now') WHERE user_id = ?`).run(
-    account.id
-  );
-
   const token = signSessionToken(account.id);
   setSessionCookie(req, res, token);
   res.json(buildSessionPayload(account.id));
@@ -404,9 +506,20 @@ app.post('/api/auth/logout', requireCsrfHeader, (req: AuthedRequest, res) => {
   const userId = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
   if (userId) {
     const coupleId = getActiveCoupleIdForUser(userId);
-    db.prepare(`UPDATE user_presence SET is_online = 0, last_seen_at = datetime('now') WHERE user_id = ?`).run(userId);
+    activePresenceState.delete(userId);
     if (coupleId) {
-      broadcastToCouple(coupleId, 'sync:presence', { userId, isOnline: false });
+      const coupleMap = wsClientsByCouple.get(coupleId);
+      const userSet = coupleMap?.get(userId);
+      if (userSet) {
+        for (const sock of userSet) {
+          const meta = wsUserMap.get(sock);
+          if (meta) meta.isActive = false;
+        }
+      }
+      db.prepare(`UPDATE user_presence SET is_online = 0, last_seen_at = datetime('now'), updated_at = datetime('now') WHERE user_id = ?`).run(userId);
+      broadcastToCouple(coupleId, 'sync:presence', { userId, isOnline: false, onlineTogether: false });
+    } else {
+      db.prepare(`UPDATE user_presence SET is_online = 0, last_seen_at = datetime('now'), updated_at = datetime('now') WHERE user_id = ?`).run(userId);
     }
   }
   clearSessionCookie(req, res);
@@ -1635,6 +1748,7 @@ app.post('/api/moods', requireCsrfHeader, requireAuth, requireCouple, (req: Auth
 });
 
 app.get('/api/presence', requireAuth, requireCouple, (req: AuthedRequest, res) => {
+  const nowMs = Date.now();
   const rows = db
     .prepare(
       `SELECT up.user_id, up.couple_id, up.is_online, up.last_seen_at, up.current_page
@@ -1642,7 +1756,31 @@ app.get('/api/presence', requireAuth, requireCouple, (req: AuthedRequest, res) =
        JOIN couple_members cm ON cm.user_id = up.user_id AND cm.couple_id = ? AND cm.status = 'active'`
     )
     .all(req.coupleId!) as Array<Record<string, unknown>>;
-  res.json(rows.map((r) => ({ ...r, is_online: Boolean(r.is_online) })));
+  res.json(
+    rows.map((r) => ({
+      ...r,
+      // Only report online when the user has an active, visible foreground session (not background/stale DB row).
+      is_online: hasActiveVisibleSocket(req.coupleId!, String(r.user_id), nowMs),
+    }))
+  );
+});
+
+app.post('/api/presence', requireCsrfHeader, requireAuth, requireCouple, (req: AuthedRequest, res) => {
+  const isOnline = Boolean(req.body?.isOnline);
+  const page = typeof req.body?.page === 'string' ? sanitizeText(req.body.page, 40) : undefined;
+  if (!isOnline) {
+    // Clear active flags on all sockets for this user immediately when app goes to background.
+    const coupleMap = wsClientsByCouple.get(req.coupleId!);
+    const userSet = coupleMap?.get(req.userId!);
+    if (userSet) {
+      for (const sock of userSet) {
+        const meta = wsUserMap.get(sock);
+        if (meta) meta.isActive = false;
+      }
+    }
+  }
+  setUserActivePresence(req.userId!, req.coupleId!, isOnline, page);
+  res.json({ ok: true, isOnline: hasActiveVisibleSocket(req.coupleId!, req.userId!) });
 });
 
 app.get('/api/notifications', requireAuth, requireCouple, (req: AuthedRequest, res) => {
@@ -1792,7 +1930,7 @@ app.post('/api/supabase/pair/create', requireCsrfHeader, async (req, res) => {
     used_count: 0,
   });
 
-  await supabaseAdmin.from('user_presence').upsert({ user_id: caller.id, couple_id: coupleId, is_online: true });
+  await supabaseAdmin.from('user_presence').upsert({ user_id: caller.id, couple_id: coupleId, is_online: false });
   await supabaseAdmin.from('anniversary_events').insert({
     couple_id: coupleId,
     created_by: caller.id,
@@ -1888,7 +2026,7 @@ app.post('/api/supabase/pair/join', requireCsrfHeader, async (req, res) => {
     .update({ used_count: 1, used_by: caller.id, used_at: new Date().toISOString() })
     .eq('id', inv.id);
 
-  await supabaseAdmin.from('user_presence').upsert({ user_id: caller.id, couple_id: coupleId, is_online: true });
+  await supabaseAdmin.from('user_presence').upsert({ user_id: caller.id, couple_id: coupleId, is_online: false });
 
   const { data: profile } = await supabaseAdmin
     .from('profiles')
@@ -2342,6 +2480,16 @@ app.post('/api/push/notify-partner', requireCsrfHeader, async (req, res) => {
   res.json({ ok: true, ...result });
 });
 
+app.get('/api/push/status', async (req, res) => {
+  const caller = await resolvePushCaller(req);
+  if (!caller) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(getPushSubscriptionStats(caller.userId));
+});
+
 app.post('/api/push/test', requireCsrfHeader, async (req, res) => {
   const caller = await resolvePushCaller(req);
   if (!caller) {
@@ -2352,11 +2500,8 @@ app.post('/api/push/test', requireCsrfHeader, async (req, res) => {
   const body = sanitizeText(req.body?.body, 300) || 'Background system notification test.';
   const delayMs = Math.min(5000, Math.max(0, Number(req.body?.delayMs) || 0));
 
-  const subRow = db
-    .prepare(`SELECT COUNT(*) AS cnt FROM push_subscriptions WHERE user_id = ?`)
-    .get(caller.userId) as { cnt: number };
-
-  if (subRow.cnt === 0) {
+  const stats = getPushSubscriptionStats(caller.userId);
+  if (stats.subscriptionCount === 0) {
     res.status(404).json({ error: 'No background push subscription registered on this device yet.' });
     return;
   }
@@ -2365,12 +2510,12 @@ app.post('/api/push/test', requireCsrfHeader, async (req, res) => {
     setTimeout(() => {
       void sendPushToUser(caller.userId, { title, body, tag: `olu-test-${Date.now()}` });
     }, delayMs);
-    res.json({ ok: true, scheduled: true, subscriptionCount: subRow.cnt });
+    res.json({ ok: true, scheduled: true, ...stats });
     return;
   }
 
   const result = await sendPushToUser(caller.userId, { title, body, tag: `olu-test-${Date.now()}` });
-  res.json({ ok: true, ...result, subscriptionCount: subRow.cnt });
+  res.json({ ok: result.sent > 0, ...result, subscriptionCount: stats.subscriptionCount });
 });
 
 // ============================================================================
@@ -2432,9 +2577,54 @@ async function startServer(): Promise<void> {
     });
   });
 
+  // Sweep stale foreground heartbeats every 15s so frozen/suspended background phones flip offline automatically.
+  const presenceSweepTimer = setInterval(() => {
+    const nowMs = Date.now();
+    for (const [uid, st] of activePresenceState.entries()) {
+      if (nowMs - st.lastActiveAt > PRESENCE_STALE_MS) {
+        activePresenceState.delete(uid);
+        if (!hasActiveVisibleSocket(st.coupleId, uid, nowMs)) {
+          db.prepare(
+            `UPDATE user_presence SET is_online = 0, last_seen_at = datetime('now'), updated_at = datetime('now') WHERE user_id = ?`
+          ).run(uid);
+          broadcastToCouple(st.coupleId, 'sync:presence', {
+            userId: uid,
+            isOnline: false,
+            onlineTogether: getActiveOnlineCount(st.coupleId, nowMs) >= 2,
+          });
+        }
+      }
+    }
+    for (const [coupleId, coupleMap] of wsClientsByCouple.entries()) {
+      for (const [uid, userSet] of coupleMap.entries()) {
+        let hadExpiredActive = false;
+        for (const sock of userSet) {
+          const meta = wsUserMap.get(sock);
+          if (meta && meta.isActive && nowMs - meta.lastHeartbeatAt > PRESENCE_STALE_MS) {
+            meta.isActive = false;
+            hadExpiredActive = true;
+          }
+        }
+        if (hadExpiredActive && !hasActiveVisibleSocket(coupleId, uid, nowMs)) {
+          db.prepare(
+            `UPDATE user_presence SET is_online = 0, last_seen_at = datetime('now'), updated_at = datetime('now') WHERE user_id = ?`
+          ).run(uid);
+          broadcastToCouple(coupleId, 'sync:presence', {
+            userId: uid,
+            isOnline: false,
+            onlineTogether: getActiveOnlineCount(coupleId, nowMs) >= 2,
+          });
+        }
+      }
+    }
+  }, 15_000);
+  presenceSweepTimer.unref();
+
   wss.on('connection', (ws: WebSocket, userId: string) => {
     const coupleId = getActiveCoupleIdForUser(userId);
-    wsUserMap.set(ws, { userId, coupleId });
+    // Do NOT mark the user online simply because a socket opened (e.g., background tab or push wakeup).
+    // Only mark online after the client explicitly reports active foreground visibility.
+    wsUserMap.set(ws, { userId, coupleId, isActive: false, lastHeartbeatAt: Date.now() });
 
     if (coupleId) {
       let coupleMap = wsClientsByCouple.get(coupleId);
@@ -2448,39 +2638,6 @@ async function startServer(): Promise<void> {
         coupleMap.set(userId, userSet);
       }
       userSet.add(ws);
-
-      db.prepare(
-        `INSERT INTO user_presence (user_id, couple_id, is_online, last_seen_at, updated_at)
-         VALUES (?, ?, 1, datetime('now'), datetime('now'))
-         ON CONFLICT(user_id) DO UPDATE SET couple_id = excluded.couple_id, is_online = 1, last_seen_at = datetime('now'), updated_at = datetime('now')`
-      ).run(userId, coupleId);
-
-      const onlineCount = coupleMap.size;
-      broadcastToCouple(coupleId, 'sync:presence', {
-        userId,
-        isOnline: true,
-        onlineTogether: onlineCount >= 2,
-      });
-
-      const lastPush = lastOnlinePushAt.get(userId) || 0;
-      if (Date.now() - lastPush > 45_000) {
-        lastOnlinePushAt.set(userId, Date.now());
-        const partner = db
-          .prepare(`SELECT user_id FROM couple_members WHERE couple_id = ? AND user_id != ? AND status = 'active' LIMIT 1`)
-          .get(coupleId, userId) as { user_id: string } | undefined;
-        if (partner) {
-          const sender = db.prepare(`SELECT display_name, nickname FROM profiles WHERE id = ?`).get(userId) as {
-            display_name: string;
-            nickname: string | null;
-          } | undefined;
-          const senderLabel = sender?.nickname || sender?.display_name || 'Your partner';
-          void sendPushToUser(partner.user_id, {
-            title: `${senderLabel} is online right now`,
-            body: 'Tap to open Our Little Universe together.',
-            tag: 'olu-partner-online',
-          });
-        }
-      }
     }
 
     ws.on('message', (raw) => {
@@ -2488,7 +2645,14 @@ async function startServer(): Promise<void> {
         const meta = wsUserMap.get(ws);
         if (!meta?.coupleId) return;
         const msg = JSON.parse(raw.toString()) as { event?: string; payload?: Record<string, unknown> };
-        if (msg.event === 'typing') {
+        if (msg.event === 'presence') {
+          const active = Boolean(msg.payload?.active);
+          const page = typeof msg.payload?.page === 'string' ? sanitizeText(msg.payload.page, 40) : undefined;
+          meta.isActive = active;
+          meta.lastHeartbeatAt = Date.now();
+          setUserActivePresence(meta.userId, meta.coupleId, active, page);
+        } else if (msg.event === 'typing') {
+          if (!meta.isActive) return;
           broadcastToCouple(
             meta.coupleId,
             'typing',
@@ -2496,7 +2660,9 @@ async function startServer(): Promise<void> {
             meta.userId
           );
         } else if (msg.event === 'page') {
+          if (!meta.isActive) return;
           const page = sanitizeText(msg.payload?.page, 40) || 'dashboard';
+          meta.lastHeartbeatAt = Date.now();
           db.prepare(`UPDATE user_presence SET current_page = ?, updated_at = datetime('now') WHERE user_id = ?`).run(
             page,
             meta.userId
@@ -2511,6 +2677,8 @@ async function startServer(): Promise<void> {
     ws.on('close', () => {
       const meta = wsUserMap.get(ws);
       if (!meta?.coupleId) return;
+      const wasActive = meta.isActive;
+      meta.isActive = false;
       const coupleMap = wsClientsByCouple.get(meta.coupleId);
       if (!coupleMap) return;
       const userSet = coupleMap.get(meta.userId);
@@ -2518,18 +2686,21 @@ async function startServer(): Promise<void> {
         userSet.delete(ws);
         if (userSet.size === 0) {
           coupleMap.delete(meta.userId);
-          db.prepare(
-            `UPDATE user_presence SET is_online = 0, last_seen_at = datetime('now'), updated_at = datetime('now') WHERE user_id = ?`
-          ).run(meta.userId);
-          broadcastToCouple(meta.coupleId, 'sync:presence', {
-            userId: meta.userId,
-            isOnline: false,
-            onlineTogether: coupleMap.size >= 2,
-          });
         }
       }
       if (coupleMap.size === 0) {
         wsClientsByCouple.delete(meta.coupleId);
+      }
+      if (wasActive && !hasActiveVisibleSocket(meta.coupleId, meta.userId)) {
+        activePresenceState.delete(meta.userId);
+        db.prepare(
+          `UPDATE user_presence SET is_online = 0, last_seen_at = datetime('now'), updated_at = datetime('now') WHERE user_id = ?`
+        ).run(meta.userId);
+        broadcastToCouple(meta.coupleId, 'sync:presence', {
+          userId: meta.userId,
+          isOnline: false,
+          onlineTogether: getActiveOnlineCount(meta.coupleId) >= 2,
+        });
       }
     });
   });

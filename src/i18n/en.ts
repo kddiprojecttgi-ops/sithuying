@@ -82,12 +82,12 @@ export const en = {
     systemAlertsBlocked:
       'Notifications are blocked in your browser or device settings. Enable notifications for this site to receive system alerts.',
     systemAlertsIosHint:
-      'On iPhone/iPad, open this app from your Home Screen shortcut first, then tap Allow System Alerts.',
+      'On iPhone/iPad (iOS 16.4+), tap Share → Add to Home Screen, open from the Home Screen icon, then enable notifications there.',
   },
   themes: {
     'blush-cream': {
-      name: 'Blush Cream',
-      description: 'Warm porcelain cream & dusty rose',
+      name: 'Pink Glass',
+      description: 'Luminous blush pink & frosted liquid glass',
     },
     'lavender-dusk': {
       name: 'Lavender Dusk',
@@ -614,6 +614,13 @@ export const en = {
     notifTestSentToast: 'Test notification sent',
     notifTestBgScheduledToast: 'Background push scheduled in 5s — you can switch apps or close the browser now to test.',
     notifBlockedToast: 'Please allow notifications in your browser or device settings.',
+    notifReconnectBtn: 'Re-sync This Device',
+    notifPushReady: 'Background push connected ({{count}} device)',
+    notifPushReadyApple: 'Apple iOS background push connected ({{count}} device)',
+    notifPushMissing: 'Not yet registered for background push on this device.',
+    notifPushSyncedToast: 'This device is now synced for background notifications.',
+    notifPushSyncError: 'Could not register background push on this device.',
+    notifPushFailedToast: 'Push delivery failed — please re-add to Home Screen on iOS and tap Re-sync.',
     appearanceTitle: 'Appearance & Custom Themes',
     appearanceSub: 'Your palette and light/dark preference sync to your account across devices.',
     switchToLight: 'Switch to Light Mode',
