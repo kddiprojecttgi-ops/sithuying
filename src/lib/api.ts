@@ -42,19 +42,29 @@ async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T
   return data;
 }
 
-async function requestSupabaseServer<T>(url: string, body: unknown): Promise<T | null> {
+let cachedCoupleScope: { userId: string; coupleId: string } | null = null;
+
+function clearCoupleCache(): void {
+  cachedCoupleScope = null;
+}
+
+async function buildAuthHeaders(includeJson = true): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+  if (includeJson) headers['Content-Type'] = 'application/json';
   const accessToken = await getSupabaseAccessToken();
-  if (!accessToken) return null;
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  return headers;
+}
+
+async function requestSupabaseServer<T>(url: string, body: unknown): Promise<T | null> {
+  const headers = await buildAuthHeaders(true);
+  if (!headers.Authorization) return null;
   let res: Response;
   try {
     res = await fetch(url, {
       method: 'POST',
       credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        Authorization: `Bearer ${accessToken}`,
-      },
+      headers,
       body: JSON.stringify(body),
     });
   } catch {
@@ -93,6 +103,8 @@ async function getSupabaseSignedUrl(path: string | null): Promise<string | null>
 
 async function requireSupabaseUserId(): Promise<string> {
   if (!supabase) throw new Error('Supabase not configured');
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (sessionData.session?.user?.id) return sessionData.session.user.id;
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new Error('Authentication required.');
   return data.user.id;
@@ -100,6 +112,9 @@ async function requireSupabaseUserId(): Promise<string> {
 
 async function requireSupabaseCoupleId(userId: string): Promise<string> {
   if (!supabase) throw new Error('Supabase not configured');
+  if (cachedCoupleScope && cachedCoupleScope.userId === userId) {
+    return cachedCoupleScope.coupleId;
+  }
   const { data, error } = await supabase
     .from('couple_members')
     .select('couple_id')
@@ -107,7 +122,54 @@ async function requireSupabaseCoupleId(userId: string): Promise<string> {
     .eq('status', 'active')
     .maybeSingle();
   if (error || !data) throw new Error('Please create or join a couple space first.');
-  return data.couple_id as string;
+  const coupleId = data.couple_id as string;
+  cachedCoupleScope = { userId, coupleId };
+  return coupleId;
+}
+
+async function getSupabaseScope(): Promise<{ uid: string; coupleId: string }> {
+  const uid = await requireSupabaseUserId();
+  const coupleId = await requireSupabaseCoupleId(uid);
+  return { uid, coupleId };
+}
+
+type OrderSpec = [column: string, ascending: boolean];
+
+async function listCoupleRows<T>(table: string, endpoint: string, orders: OrderSpec[] = []): Promise<T[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { coupleId } = await getSupabaseScope();
+    let query = supabase.from(table).select('*').eq('couple_id', coupleId);
+    for (const [col, asc] of orders) {
+      query = query.order(col, { ascending: asc });
+    }
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return (data || []) as T[];
+  }
+  return requestJson<T[]>(endpoint);
+}
+
+async function insertCoupleRow(
+  table: string,
+  endpoint: string,
+  ownerField: 'created_by' | 'author_id' | 'user_id',
+  payload: Record<string, unknown>
+): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    const { uid, coupleId } = await getSupabaseScope();
+    const { error } = await supabase.from(table).insert({ couple_id: coupleId, [ownerField]: uid, ...payload });
+    if (error) throw new Error(error.message);
+    return;
+  }
+  await requestJson(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+}
+
+async function deleteCoupleRow(table: string, id: string, endpoint: string): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    await supabase.from(table).delete().eq('id', id);
+    return;
+  }
+  await requestJson(`${endpoint}/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 function formatSupabaseAuthError(err: unknown, fallback: string): Error {
@@ -128,10 +190,22 @@ export const api = {
       const { data: authData } = await supabase.auth.getUser();
       const authUser = authData.user;
       if (!authUser) {
+        clearCoupleCache();
         return { backendMode: 'supabase', user: null, couple: null, members: [], settings: null };
       }
 
-      let { data: profile } = await supabase.from('profiles').select('*').eq('id', authUser.id).maybeSingle();
+      const [profileRes, settingsRes, membershipRes] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', authUser.id).maybeSingle(),
+        supabase.from('user_settings').select('*').eq('user_id', authUser.id).maybeSingle(),
+        supabase
+          .from('couple_members')
+          .select('couple_id')
+          .eq('user_id', authUser.id)
+          .eq('status', 'active')
+          .maybeSingle(),
+      ]);
+
+      let profile = profileRes.data;
       if (!profile) {
         const meta = (authUser.user_metadata || {}) as { display_name?: string; birthday?: string | null };
         const fallbackName =
@@ -149,29 +223,19 @@ export const api = {
           .select('*')
           .maybeSingle();
         profile = createdProfile;
-        await supabase.from('user_settings').upsert({
-          user_id: authUser.id,
-          theme_preset: 'blush-cream',
-          dark_mode: false,
-        });
-        await supabase.from('user_presence').upsert({
-          user_id: authUser.id,
-          is_online: false,
-        });
+        await Promise.all([
+          supabase.from('user_settings').upsert({ user_id: authUser.id, theme_preset: 'blush-cream', dark_mode: false }),
+          supabase.from('user_presence').upsert({ user_id: authUser.id, is_online: false }),
+        ]);
       }
 
-      const { data: settings } = await supabase
-        .from('user_settings')
-        .select('*')
-        .eq('user_id', authUser.id)
-        .maybeSingle();
-
-      const { data: membership } = await supabase
-        .from('couple_members')
-        .select('couple_id')
-        .eq('user_id', authUser.id)
-        .eq('status', 'active')
-        .maybeSingle();
+      const settings = settingsRes.data;
+      const membership = membershipRes.data;
+      if (membership?.couple_id) {
+        cachedCoupleScope = { userId: authUser.id, coupleId: membership.couple_id as string };
+      } else {
+        clearCoupleCache();
+      }
 
       let couple = null;
       let members: SessionBundle['members'] = [];
@@ -182,33 +246,34 @@ export const api = {
         return (await getSupabaseSignedUrl(url)) || url;
       };
 
-      const hydratedProfile = profile
-        ? ({
+      const hydratedProfilePromise = profile
+        ? resolveAvatar((profile as { avatar_url?: string | null }).avatar_url).then((avatar_url) => ({
             ...(profile as SessionBundle['user']),
-            avatar_url: await resolveAvatar((profile as { avatar_url?: string | null }).avatar_url),
-          } as SessionBundle['user'])
-        : null;
+            avatar_url,
+          }) as SessionBundle['user'])
+        : Promise.resolve(null);
 
       if (membership?.couple_id) {
-        const { data: c } = await supabase.from('couples').select('*').eq('id', membership.couple_id).maybeSingle();
-        couple = c;
-        const { data: mRows } = await supabase
-          .from('couple_members')
-          .select('*, profile:profiles(*)')
-          .eq('couple_id', membership.couple_id)
-          .eq('status', 'active');
+        const [coupleRes, mRowsRes] = await Promise.all([
+          supabase.from('couples').select('*').eq('id', membership.couple_id).maybeSingle(),
+          supabase
+            .from('couple_members')
+            .select('*, profile:profiles(*)')
+            .eq('couple_id', membership.couple_id)
+            .eq('status', 'active'),
+        ]);
+        couple = coupleRes.data;
         members = await Promise.all(
-          ((mRows || []) as SessionBundle['members']).map(async (m) => ({
+          ((mRowsRes.data || []) as SessionBundle['members']).map(async (m) => ({
             ...m,
             profile: m.profile
-              ? {
-                  ...m.profile,
-                  avatar_url: await resolveAvatar(m.profile.avatar_url),
-                }
+              ? { ...m.profile, avatar_url: await resolveAvatar(m.profile.avatar_url) }
               : undefined,
           }))
         );
       }
+
+      const hydratedProfile = await hydratedProfilePromise;
 
       return {
         backendMode: 'supabase',
@@ -317,6 +382,7 @@ export const api = {
   },
 
   async logout(): Promise<void> {
+    clearCoupleCache();
     if (isSupabaseConfigured && supabase) {
       await supabase.auth.signOut();
       return;
@@ -325,6 +391,7 @@ export const api = {
   },
 
   async deleteAccount(): Promise<void> {
+    clearCoupleCache();
     if (isSupabaseConfigured && supabase) {
       let deletedOnServer = false;
       try {
@@ -485,6 +552,7 @@ export const api = {
   }): Promise<{ session: SessionBundle; inviteCode: string }> {
     await ensurePublicConfig();
     if (isSupabaseConfigured && supabase) {
+      clearCoupleCache();
       const serverRes = await requestSupabaseServer<{ couple_id: string; invite_code: string }>(
         '/api/supabase/pair/create',
         payload
@@ -513,6 +581,7 @@ export const api = {
   async joinCoupleSpace(code: string): Promise<SessionBundle> {
     await ensurePublicConfig();
     if (isSupabaseConfigured && supabase) {
+      clearCoupleCache();
       const serverRes = await requestSupabaseServer<{ couple_id: string }>('/api/supabase/pair/join', { code });
       if (serverRes) {
         return this.getSession();
@@ -547,6 +616,7 @@ export const api = {
   async leaveCoupleSpace(): Promise<SessionBundle> {
     await ensurePublicConfig();
     if (isSupabaseConfigured && supabase) {
+      clearCoupleCache();
       const serverRes = await requestSupabaseServer<{ ok: boolean }>('/api/supabase/pair/leave', {});
       if (serverRes) {
         return this.getSession();
@@ -798,18 +868,11 @@ export const api = {
     });
   },
 
-  async deleteMessage(id: string): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      await supabase.from('messages').delete().eq('id', id);
-      return;
-    }
-    await requestJson(`/api/messages/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  },
+  deleteMessage: (id: string) => deleteCoupleRow('messages', id, '/api/messages'),
 
   async toggleReaction(messageId: string, emoji: string): Promise<void> {
     if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
+      const { uid, coupleId } = await getSupabaseScope();
       const { data: existing } = await supabase
         .from('message_reactions')
         .select('id')
@@ -832,8 +895,7 @@ export const api = {
 
   async markMessagesRead(): Promise<void> {
     if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
+      const { uid, coupleId } = await getSupabaseScope();
       const { data: msgs } = await supabase
         .from('messages')
         .select('id')
@@ -851,8 +913,7 @@ export const api = {
 
   async getPhotos(): Promise<CouplePhoto[]> {
     if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
+      const { coupleId } = await getSupabaseScope();
       const { data, error } = await supabase
         .from('couple_photos')
         .select('*')
@@ -876,8 +937,7 @@ export const api = {
     taken_on?: string | null;
   }): Promise<CouplePhoto> {
     if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
+      const { uid, coupleId } = await getSupabaseScope();
       const { data, error } = await supabase
         .from('couple_photos')
         .insert({ couple_id: coupleId, uploaded_by: uid, ...payload })
@@ -900,46 +960,18 @@ export const api = {
     });
   },
 
-  async deletePhoto(id: string): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      await supabase.from('couple_photos').delete().eq('id', id);
-      return;
-    }
-    await requestJson(`/api/photos/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  },
+  deletePhoto: (id: string) => deleteCoupleRow('couple_photos', id, '/api/photos'),
 
-  async getLetters(): Promise<LoveLetter[]> {
-    if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
-      const { data, error } = await supabase
-        .from('love_letters')
-        .select('*')
-        .eq('couple_id', coupleId)
-        .order('created_at', { ascending: false });
-      if (error) throw new Error(error.message);
-      return (data || []) as LoveLetter[];
-    }
-    return requestJson<LoveLetter[]>('/api/letters');
-  },
+  getLetters: () => listCoupleRows<LoveLetter>('love_letters', '/api/letters', [['created_at', false]]),
 
-  async createLetter(payload: {
+  createLetter: (payload: {
     category: LoveLetter['category'];
     title: string;
     open_when_condition?: string;
     content: string;
     unlock_at?: string | null;
     seal_color: string;
-  }): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
-      const { error } = await supabase.from('love_letters').insert({ couple_id: coupleId, author_id: uid, ...payload });
-      if (error) throw new Error(error.message);
-      return;
-    }
-    await requestJson('/api/letters', { method: 'POST', body: JSON.stringify(payload) });
-  },
+  }) => insertCoupleRow('love_letters', '/api/letters', 'author_id', payload),
 
   async openLetter(id: string): Promise<void> {
     if (isSupabaseConfigured && supabase) {
@@ -953,29 +985,13 @@ export const api = {
     await requestJson(`/api/letters/${encodeURIComponent(id)}/open`, { method: 'POST' });
   },
 
-  async deleteLetter(id: string): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      await supabase.from('love_letters').delete().eq('id', id);
-      return;
-    }
-    await requestJson(`/api/letters/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  },
+  deleteLetter: (id: string) => deleteCoupleRow('love_letters', id, '/api/letters'),
 
-  async getNotes(): Promise<SecretNote[]> {
-    if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
-      const { data, error } = await supabase
-        .from('secret_notes')
-        .select('*')
-        .eq('couple_id', coupleId)
-        .order('is_pinned', { ascending: false })
-        .order('created_at', { ascending: false });
-      if (error) throw new Error(error.message);
-      return (data || []) as SecretNote[];
-    }
-    return requestJson<SecretNote[]>('/api/notes');
-  },
+  getNotes: () =>
+    listCoupleRows<SecretNote>('secret_notes', '/api/notes', [
+      ['is_pinned', false],
+      ['created_at', false],
+    ]),
 
   async createNote(payload: { title: string; content: string; is_pinned: boolean; reveal_after?: string | null }): Promise<void> {
     if (isSupabaseConfigured && supabase) {
@@ -1034,125 +1050,45 @@ export const api = {
     });
   },
 
-  async deleteNote(id: string): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      await supabase.from('secret_notes').delete().eq('id', id);
-      return;
-    }
-    await requestJson(`/api/notes/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  },
+  deleteNote: (id: string) => deleteCoupleRow('secret_notes', id, '/api/notes'),
 
-  async getBirthdays(): Promise<BirthdayReminder[]> {
-    if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
-      const { data, error } = await supabase.from('birthday_reminders').select('*').eq('couple_id', coupleId);
-      if (error) throw new Error(error.message);
-      return (data || []) as BirthdayReminder[];
-    }
-    return requestJson<BirthdayReminder[]>('/api/birthdays');
-  },
+  getBirthdays: () => listCoupleRows<BirthdayReminder>('birthday_reminders', '/api/birthdays'),
 
-  async createBirthday(payload: {
+  createBirthday: (payload: {
     person_name: string;
     birth_date: string;
     notes: string;
     gift_ideas: string;
-  }): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
-      const { error } = await supabase
-        .from('birthday_reminders')
-        .insert({ couple_id: coupleId, created_by: uid, ...payload });
-      if (error) throw new Error(error.message);
-      return;
-    }
-    await requestJson('/api/birthdays', { method: 'POST', body: JSON.stringify(payload) });
-  },
+  }) => insertCoupleRow('birthday_reminders', '/api/birthdays', 'created_by', payload),
 
-  async deleteBirthday(id: string): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      await supabase.from('birthday_reminders').delete().eq('id', id);
-      return;
-    }
-    await requestJson(`/api/birthdays/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  },
+  deleteBirthday: (id: string) => deleteCoupleRow('birthday_reminders', id, '/api/birthdays'),
 
-  async getEvents(): Promise<AnniversaryEvent[]> {
-    if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
-      const { data, error } = await supabase
-        .from('anniversary_events')
-        .select('*')
-        .eq('couple_id', coupleId)
-        .order('event_date', { ascending: true });
-      if (error) throw new Error(error.message);
-      return (data || []) as AnniversaryEvent[];
-    }
-    return requestJson<AnniversaryEvent[]>('/api/events');
-  },
+  getEvents: () =>
+    listCoupleRows<AnniversaryEvent>('anniversary_events', '/api/events', [['event_date', true]]),
 
-  async createEvent(payload: {
+  createEvent: (payload: {
     title: string;
     event_date: string;
     event_type: AnniversaryEvent['event_type'];
     description: string;
     location: string;
     recurring_yearly: boolean;
-  }): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
-      const { error } = await supabase
-        .from('anniversary_events')
-        .insert({ couple_id: coupleId, created_by: uid, ...payload });
-      if (error) throw new Error(error.message);
-      return;
-    }
-    await requestJson('/api/events', { method: 'POST', body: JSON.stringify(payload) });
-  },
+  }) => insertCoupleRow('anniversary_events', '/api/events', 'created_by', payload),
 
-  async deleteEvent(id: string): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      await supabase.from('anniversary_events').delete().eq('id', id);
-      return;
-    }
-    await requestJson(`/api/events/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  },
+  deleteEvent: (id: string) => deleteCoupleRow('anniversary_events', id, '/api/events'),
 
-  async getTodos(): Promise<SharedTodo[]> {
-    if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
-      const { data, error } = await supabase
-        .from('todos')
-        .select('*')
-        .eq('couple_id', coupleId)
-        .order('is_completed', { ascending: true })
-        .order('created_at', { ascending: false });
-      if (error) throw new Error(error.message);
-      return (data || []) as SharedTodo[];
-    }
-    return requestJson<SharedTodo[]>('/api/todos');
-  },
+  getTodos: () =>
+    listCoupleRows<SharedTodo>('todos', '/api/todos', [
+      ['is_completed', true],
+      ['created_at', false],
+    ]),
 
-  async createTodo(payload: {
+  createTodo: (payload: {
     title: string;
     category: SharedTodo['category'];
     assigned_to?: string | null;
     due_date?: string | null;
-  }): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
-      const { error } = await supabase.from('todos').insert({ couple_id: coupleId, created_by: uid, ...payload });
-      if (error) throw new Error(error.message);
-      return;
-    }
-    await requestJson('/api/todos', { method: 'POST', body: JSON.stringify(payload) });
-  },
+  }) => insertCoupleRow('todos', '/api/todos', 'created_by', payload),
 
   async toggleTodo(id: string, is_completed: boolean): Promise<void> {
     if (isSupabaseConfigured && supabase) {
@@ -1173,47 +1109,20 @@ export const api = {
     });
   },
 
-  async deleteTodo(id: string): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      await supabase.from('todos').delete().eq('id', id);
-      return;
-    }
-    await requestJson(`/api/todos/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  },
+  deleteTodo: (id: string) => deleteCoupleRow('todos', id, '/api/todos'),
 
-  async getBucketList(): Promise<BucketListItem[]> {
-    if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
-      const { data, error } = await supabase
-        .from('bucket_list')
-        .select('*')
-        .eq('couple_id', coupleId)
-        .order('is_completed', { ascending: true })
-        .order('created_at', { ascending: false });
-      if (error) throw new Error(error.message);
-      return (data || []) as BucketListItem[];
-    }
-    return requestJson<BucketListItem[]>('/api/bucket-list');
-  },
+  getBucketList: () =>
+    listCoupleRows<BucketListItem>('bucket_list', '/api/bucket-list', [
+      ['is_completed', true],
+      ['created_at', false],
+    ]),
 
-  async createBucketItem(payload: {
+  createBucketItem: (payload: {
     title: string;
     description: string;
     category: BucketListItem['category'];
     target_season: string;
-  }): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
-      const { error } = await supabase
-        .from('bucket_list')
-        .insert({ couple_id: coupleId, created_by: uid, ...payload });
-      if (error) throw new Error(error.message);
-      return;
-    }
-    await requestJson('/api/bucket-list', { method: 'POST', body: JSON.stringify(payload) });
-  },
+  }) => insertCoupleRow('bucket_list', '/api/bucket-list', 'created_by', payload),
 
   async toggleBucketItem(id: string, is_completed: boolean, memory_note?: string): Promise<void> {
     if (isSupabaseConfigured && supabase) {
@@ -1233,67 +1142,23 @@ export const api = {
     });
   },
 
-  async deleteBucketItem(id: string): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      await supabase.from('bucket_list').delete().eq('id', id);
-      return;
-    }
-    await requestJson(`/api/bucket-list/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  },
+  deleteBucketItem: (id: string) => deleteCoupleRow('bucket_list', id, '/api/bucket-list'),
 
-  async getCheckins(): Promise<RelationshipCheckin[]> {
-    if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
-      const { data, error } = await supabase
-        .from('relationship_checkins')
-        .select('*')
-        .eq('couple_id', coupleId)
-        .order('checkin_date', { ascending: false });
-      if (error) throw new Error(error.message);
-      return (data || []) as RelationshipCheckin[];
-    }
-    return requestJson<RelationshipCheckin[]>('/api/checkins');
-  },
+  getCheckins: () =>
+    listCoupleRows<RelationshipCheckin>('relationship_checkins', '/api/checkins', [['checkin_date', false]]),
 
-  async createCheckin(payload: {
+  createCheckin: (payload: {
     connection_score: number;
     gratitude_note: string;
     needs_note: string;
     highlight: string;
     love_language: string;
     checkin_date: string;
-  }): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
-      const { error } = await supabase
-        .from('relationship_checkins')
-        .insert({ couple_id: coupleId, user_id: uid, ...payload });
-      if (error) throw new Error(error.message);
-      return;
-    }
-    await requestJson('/api/checkins', { method: 'POST', body: JSON.stringify(payload) });
-  },
+  }) => insertCoupleRow('relationship_checkins', '/api/checkins', 'user_id', payload),
 
-  async deleteCheckin(id: string): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
-      await supabase.from('relationship_checkins').delete().eq('id', id);
-      return;
-    }
-    await requestJson(`/api/checkins/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  },
+  deleteCheckin: (id: string) => deleteCoupleRow('relationship_checkins', id, '/api/checkins'),
 
-  async getMoods(): Promise<CoupleMood[]> {
-    if (isSupabaseConfigured && supabase) {
-      const uid = await requireSupabaseUserId();
-      const coupleId = await requireSupabaseCoupleId(uid);
-      const { data, error } = await supabase.from('couple_moods').select('*').eq('couple_id', coupleId);
-      if (error) throw new Error(error.message);
-      return (data || []) as CoupleMood[];
-    }
-    return requestJson<CoupleMood[]>('/api/moods');
-  },
+  getMoods: () => listCoupleRows<CoupleMood>('couple_moods', '/api/moods'),
 
   async setMood(payload: { mood_key: string; mood_label: string; note: string }): Promise<void> {
     if (isSupabaseConfigured && supabase) {
@@ -1432,18 +1297,10 @@ export const api = {
 
   async notifyPartnerPush(payload: { title: string; body?: string; tag?: string }): Promise<void> {
     try {
-      const token = await getSupabaseAccessToken();
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
       await fetch('/api/push/notify-partner', {
         method: 'POST',
         credentials: 'include',
-        headers,
+        headers: await buildAuthHeaders(true),
         body: JSON.stringify(payload),
       });
     } catch {
@@ -1457,15 +1314,10 @@ export const api = {
     vapidConfigured: boolean;
   } | null> {
     try {
-      const token = await getSupabaseAccessToken();
-      const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
       const res = await fetch('/api/push/status', {
         credentials: 'include',
         cache: 'no-store',
-        headers,
+        headers: await buildAuthHeaders(false),
       });
       if (!res.ok) return null;
       return (await res.json()) as {
@@ -1491,18 +1343,10 @@ export const api = {
     subscriptionCount?: number;
     errors?: Array<{ statusCode?: number; message: string; isApple: boolean }>;
   }> {
-    const token = await getSupabaseAccessToken();
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'XMLHttpRequest',
-    };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
     const res = await fetch('/api/push/test', {
       method: 'POST',
       credentials: 'include',
-      headers,
+      headers: await buildAuthHeaders(true),
       body: JSON.stringify(payload),
     });
     const data = (await res.json().catch(() => ({}))) as {

@@ -17,6 +17,9 @@ export const db = new DatabaseSync(DB_PATH);
 
 db.exec('PRAGMA foreign_keys = ON;');
 db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA synchronous = NORMAL;');
+db.exec('PRAGMA cache_size = -16000;');
+db.exec('PRAGMA temp_store = MEMORY;');
 
 export function initDatabase(): void {
   db.exec(`
@@ -287,5 +290,17 @@ export function initDatabase(): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_invitations_couple ON invitations(couple_id, is_revoked, used_count);
+    CREATE INDEX IF NOT EXISTS idx_message_reactions_msg ON message_reactions(message_id);
+    CREATE INDEX IF NOT EXISTS idx_message_reads_msg ON message_reads(message_id);
+    CREATE INDEX IF NOT EXISTS idx_couple_photos_couple ON couple_photos(couple_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_love_letters_couple ON love_letters(couple_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_secret_notes_couple ON secret_notes(couple_id, is_pinned DESC, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_birthday_reminders_couple ON birthday_reminders(couple_id, birth_date ASC);
+    CREATE INDEX IF NOT EXISTS idx_anniversary_events_couple ON anniversary_events(couple_id, event_date ASC);
+    CREATE INDEX IF NOT EXISTS idx_todos_couple ON todos(couple_id, is_completed ASC, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_bucket_list_couple ON bucket_list(couple_id, is_completed ASC, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_checkins_couple ON relationship_checkins(couple_id, checkin_date DESC, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(couple_id, recipient_id, created_at DESC);
   `);
 }

@@ -91,6 +91,7 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
   const seenNotificationIdsRef = useRef<Set<string> | null>(null);
   const lastOnlineSystemNotifyAtRef = useRef<number>(0);
   const routeRef = useRef<AppRoute>(route);
+  const membersRef = useRef<CoupleMember[]>(members);
   const supabaseActiveIdsRef = useRef<Set<string>>(new Set());
   const wasVisibleSentRef = useRef<boolean>(false);
   const lastSupabaseOnlinePushAtRef = useRef<number>(0);
@@ -102,6 +103,10 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     routeRef.current = route;
   }, [route]);
+
+  useEffect(() => {
+    membersRef.current = members;
+  }, [members]);
 
   useEffect(() => {
     const current = getNotificationPermission();
@@ -184,7 +189,6 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refreshSession = useCallback(async () => {
-    const startTime = Date.now();
     try {
       const bundle = await api.getSession();
       setSessionBundle(bundle);
@@ -193,11 +197,6 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
       setCouple(null);
       setMembers([]);
     } finally {
-      const elapsed = Date.now() - startTime;
-      const remaining = Math.max(0, 3000 - elapsed);
-      if (remaining > 0) {
-        await new Promise((resolve) => window.setTimeout(resolve, remaining));
-      }
       setLoading(false);
     }
   }, [setSessionBundle]);
@@ -214,6 +213,11 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
   const isAppVisible = () =>
     typeof document !== 'undefined' && document.visibilityState === 'visible';
 
+  const markSeenNotification = useCallback((id: string) => {
+    if (!seenNotificationIdsRef.current) seenNotificationIdsRef.current = new Set();
+    seenNotificationIdsRef.current.add(id);
+  }, []);
+
   const loadNotificationsOnly = useCallback(async () => {
     if (!user || !couple) return;
     try {
@@ -222,18 +226,18 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
 
       if (seenNotificationIdsRef.current === null) {
         seenNotificationIdsRef.current = new Set(notifs.map((n) => n.id));
-      } else {
-        for (const item of notifs) {
-          if (!seenNotificationIdsRef.current.has(item.id)) {
-            seenNotificationIdsRef.current.add(item.id);
-            if (!item.is_read) {
-              pushToast({ title: item.title, body: item.body, tone: 'rose' });
-              fireSystemAlert({
-                title: item.title,
-                body: item.body,
-                tag: `olu-${item.type}-${item.id}`,
-              });
-            }
+        return;
+      }
+      for (const item of notifs) {
+        if (!seenNotificationIdsRef.current.has(item.id)) {
+          seenNotificationIdsRef.current.add(item.id);
+          if (!item.is_read) {
+            pushToast({ title: item.title, body: item.body, tone: 'rose' });
+            fireSystemAlert({
+              title: item.title,
+              body: item.body,
+              tag: `olu-${item.type}-${item.id}`,
+            });
           }
         }
       }
@@ -269,14 +273,6 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
   }, [couple, loadNotificationsOnly, loadPresenceOnly, user]);
 
   useEffect(() => {
-    if (!user || !couple) return;
-    void loadNotificationsOnly();
-    if (isAppVisible()) {
-      void loadPresenceOnly();
-    }
-  }, [couple, loadNotificationsOnly, loadPresenceOnly, user]);
-
-  useEffect(() => {
     if (!user || !couple) {
       seenNotificationIdsRef.current = null;
       wasVisibleSentRef.current = false;
@@ -296,7 +292,7 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
     };
 
     const syncLocalWsPresence = (active: boolean) => {
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
         wsRef.current.send(
           JSON.stringify({ event: 'presence', payload: { active, page: routeRef.current } })
         );
@@ -308,9 +304,7 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
       wasVisibleSentRef.current = true;
       syncLocalWsPresence(true);
       void api.updatePresence(true, routeRef.current);
-      if (becameVisible) {
-        sendSupabaseOnlinePushIfNeeded();
-      }
+      if (becameVisible) sendSupabaseOnlinePushIfNeeded();
       void loadPresenceAndNotifications();
     };
 
@@ -324,28 +318,16 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
       handleGoVisible();
     } else {
       handleGoHidden();
+      void loadNotificationsOnly();
     }
 
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        handleGoVisible();
-      } else {
-        handleGoHidden();
-      }
-    };
-
-    const handlePageHide = () => {
-      handleGoHidden();
-    };
-
+    const handleVisibility = () => (isAppVisible() ? handleGoVisible() : handleGoHidden());
     const handlePageShow = () => {
-      if (isAppVisible()) {
-        handleGoVisible();
-      }
+      if (isAppVisible()) handleGoVisible();
     };
 
     document.addEventListener('visibilitychange', handleVisibility);
-    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pagehide', handleGoHidden);
     window.addEventListener('pageshow', handlePageShow);
 
     // Heartbeat only while actively visible in foreground — background tabs stay offline.
@@ -358,11 +340,11 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
-      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pagehide', handleGoHidden);
       window.removeEventListener('pageshow', handlePageShow);
       window.clearInterval(timer);
     };
-  }, [couple, loadPresenceAndNotifications, partner, user]);
+  }, [couple, loadNotificationsOnly, loadPresenceAndNotifications, partner, user]);
 
   // Real-Time Transport: Supabase Realtime OR Local WebSocket
   useEffect(() => {
@@ -443,10 +425,7 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
           { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_id=eq.${user.id}` },
           (payload) => {
             const row = payload.new as AppNotification;
-            if (row?.id) {
-              if (!seenNotificationIdsRef.current) seenNotificationIdsRef.current = new Set();
-              seenNotificationIdsRef.current.add(row.id);
-            }
+            if (row?.id) markSeenNotification(row.id);
             pushToast({ title: row.title, body: row.body, tone: 'rose' });
             fireSystemAlert({
               title: row.title,
@@ -474,7 +453,7 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
           });
           supabaseActiveIdsRef.current = activeIds;
           setPresence(
-            members.map((m) => ({
+            membersRef.current.map((m) => ({
               user_id: m.user_id,
               couple_id: couple.id,
               is_online: activeIds.has(m.user_id),
@@ -553,18 +532,11 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
           } else if (msg.event === 'sync:couple') {
             void refreshSession();
           } else if (msg.event === 'sync:notifications') {
-            if (msg.payload?.id) {
-              if (!seenNotificationIdsRef.current) seenNotificationIdsRef.current = new Set();
-              seenNotificationIdsRef.current.add(String(msg.payload.id));
-            }
+            if (msg.payload?.id) markSeenNotification(String(msg.payload.id));
             if (msg.payload?.title) {
               const title = String(msg.payload.title);
               const body = msg.payload.body ? String(msg.payload.body) : undefined;
-              pushToast({
-                title,
-                body,
-                tone: 'rose',
-              });
+              pushToast({ title, body, tone: 'rose' });
               fireSystemAlert({
                 title,
                 body,
@@ -602,7 +574,7 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
         wsRef.current = null;
       }
     };
-  }, [bumpSync, couple, fireSystemAlert, loadNotificationsOnly, loadPresenceOnly, members, pushToast, refreshSession, user]);
+  }, [bumpSync, couple, fireSystemAlert, loadNotificationsOnly, loadPresenceOnly, markSeenNotification, pushToast, refreshSession, user]);
 
   const partnerOnline = useMemo(() => {
     if (!partner) return false;

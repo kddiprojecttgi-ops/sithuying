@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
@@ -1438,11 +1439,26 @@ app.post('/api/letters/:id/open', requireCsrfHeader, requireAuth, requireCouple,
   res.json({ ok: true });
 });
 
-app.delete('/api/letters/:id', requireCsrfHeader, requireAuth, requireCouple, (req: AuthedRequest, res) => {
-  db.prepare(`DELETE FROM love_letters WHERE id = ? AND couple_id = ?`).run(req.params.id, req.coupleId!);
-  broadcastToCouple(req.coupleId!, 'sync:letters', {});
-  res.json({ ok: true });
-});
+function registerCoupleDeleteRoute(
+  routePath: string,
+  table:
+    | 'love_letters'
+    | 'secret_notes'
+    | 'birthday_reminders'
+    | 'anniversary_events'
+    | 'todos'
+    | 'bucket_list',
+  syncEvent: string
+): void {
+  const stmt = db.prepare(`DELETE FROM ${table} WHERE id = ? AND couple_id = ?`);
+  app.delete(routePath, requireCsrfHeader, requireAuth, requireCouple, (req: AuthedRequest, res) => {
+    stmt.run(req.params.id, req.coupleId!);
+    broadcastToCouple(req.coupleId!, syncEvent, {});
+    res.json({ ok: true });
+  });
+}
+
+registerCoupleDeleteRoute('/api/letters/:id', 'love_letters', 'sync:letters');
 
 app.get('/api/notes', requireAuth, requireCouple, (req: AuthedRequest, res) => {
   const rows = db
@@ -1511,11 +1527,7 @@ app.patch('/api/notes/:id', requireCsrfHeader, requireAuth, requireCouple, (req:
   res.json({ ok: true });
 });
 
-app.delete('/api/notes/:id', requireCsrfHeader, requireAuth, requireCouple, (req: AuthedRequest, res) => {
-  db.prepare(`DELETE FROM secret_notes WHERE id = ? AND couple_id = ?`).run(req.params.id, req.coupleId!);
-  broadcastToCouple(req.coupleId!, 'sync:notes', {});
-  res.json({ ok: true });
-});
+registerCoupleDeleteRoute('/api/notes/:id', 'secret_notes', 'sync:notes');
 
 // ============================================================================
 // BIRTHDAYS, CALENDAR EVENTS, TO-DOS, BUCKET LIST, CHECK-INS
@@ -1545,11 +1557,7 @@ app.post('/api/birthdays', requireCsrfHeader, requireAuth, requireCouple, (req: 
   res.status(201).json({ id });
 });
 
-app.delete('/api/birthdays/:id', requireCsrfHeader, requireAuth, requireCouple, (req: AuthedRequest, res) => {
-  db.prepare(`DELETE FROM birthday_reminders WHERE id = ? AND couple_id = ?`).run(req.params.id, req.coupleId!);
-  broadcastToCouple(req.coupleId!, 'sync:birthdays', {});
-  res.json({ ok: true });
-});
+registerCoupleDeleteRoute('/api/birthdays/:id', 'birthday_reminders', 'sync:birthdays');
 
 app.get('/api/events', requireAuth, requireCouple, (req: AuthedRequest, res) => {
   const rows = db
@@ -1580,11 +1588,7 @@ app.post('/api/events', requireCsrfHeader, requireAuth, requireCouple, (req: Aut
   res.status(201).json({ id });
 });
 
-app.delete('/api/events/:id', requireCsrfHeader, requireAuth, requireCouple, (req: AuthedRequest, res) => {
-  db.prepare(`DELETE FROM anniversary_events WHERE id = ? AND couple_id = ?`).run(req.params.id, req.coupleId!);
-  broadcastToCouple(req.coupleId!, 'sync:events', {});
-  res.json({ ok: true });
-});
+registerCoupleDeleteRoute('/api/events/:id', 'anniversary_events', 'sync:events');
 
 app.get('/api/todos', requireAuth, requireCouple, (req: AuthedRequest, res) => {
   const rows = db
@@ -1624,11 +1628,7 @@ app.patch('/api/todos/:id', requireCsrfHeader, requireAuth, requireCouple, (req:
   res.json({ ok: true });
 });
 
-app.delete('/api/todos/:id', requireCsrfHeader, requireAuth, requireCouple, (req: AuthedRequest, res) => {
-  db.prepare(`DELETE FROM todos WHERE id = ? AND couple_id = ?`).run(req.params.id, req.coupleId!);
-  broadcastToCouple(req.coupleId!, 'sync:todos', {});
-  res.json({ ok: true });
-});
+registerCoupleDeleteRoute('/api/todos/:id', 'todos', 'sync:todos');
 
 app.get('/api/bucket-list', requireAuth, requireCouple, (req: AuthedRequest, res) => {
   const rows = db
@@ -1670,11 +1670,7 @@ app.patch('/api/bucket-list/:id', requireCsrfHeader, requireAuth, requireCouple,
   res.json({ ok: true });
 });
 
-app.delete('/api/bucket-list/:id', requireCsrfHeader, requireAuth, requireCouple, (req: AuthedRequest, res) => {
-  db.prepare(`DELETE FROM bucket_list WHERE id = ? AND couple_id = ?`).run(req.params.id, req.coupleId!);
-  broadcastToCouple(req.coupleId!, 'sync:bucket', {});
-  res.json({ ok: true });
-});
+registerCoupleDeleteRoute('/api/bucket-list/:id', 'bucket_list', 'sync:bucket');
 
 app.get('/api/checkins', requireAuth, requireCouple, (req: AuthedRequest, res) => {
   const rows = db
@@ -2538,19 +2534,58 @@ async function startServer(): Promise<void> {
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     const indexPath = path.resolve(distDir, 'index.html');
-    app.use(express.static(distDir, { index: false }));
-    app.get('*', (_req, res) => {
+    const assetsPrefix = path.resolve(distDir, 'assets') + path.sep;
+
+    let cachedHtml: Buffer | null = null;
+    let cachedHtmlGzip: Buffer | null = null;
+    if (fs.existsSync(indexPath)) {
       try {
         const rawHtml = fs.readFileSync(indexPath, 'utf8');
         const configScript = `<script>window.__OLU_CONFIG__=${JSON.stringify(getPublicClientConfig())};</script>`;
         const injectedHtml = rawHtml.includes('</head>')
           ? rawHtml.replace('</head>', `  ${configScript}\n  </head>`)
           : `${configScript}\n${rawHtml}`;
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-        res.type('html').send(injectedHtml);
+        cachedHtml = Buffer.from(injectedHtml, 'utf8');
+        cachedHtmlGzip = zlib.gzipSync(cachedHtml);
       } catch {
-        res.sendFile(indexPath);
+        cachedHtml = null;
+        cachedHtmlGzip = null;
       }
+    }
+
+    app.use(
+      express.static(distDir, {
+        index: false,
+        setHeaders(res, filePath) {
+          if (filePath.startsWith(assetsPrefix)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (
+            filePath.endsWith('sw.js') ||
+            filePath.endsWith('manifest.json') ||
+            filePath.endsWith('.html')
+          ) {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+          }
+        },
+      })
+    );
+
+    app.get('*', (req, res) => {
+      if (cachedHtml) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.setHeader('Vary', 'Accept-Encoding');
+        const acceptEncoding = String(req.headers['accept-encoding'] || '');
+        if (cachedHtmlGzip && acceptEncoding.includes('gzip')) {
+          res.setHeader('Content-Encoding', 'gzip');
+          res.type('html').send(cachedHtmlGzip);
+          return;
+        }
+        res.type('html').send(cachedHtml);
+        return;
+      }
+      res.sendFile(indexPath);
     });
   }
 
