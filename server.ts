@@ -39,7 +39,18 @@ import {
 initDatabase();
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(self)');
+  next();
+});
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 app.use(express.json({ limit: '1mb' }));
 
 interface AuthedRequest extends Request {
@@ -123,28 +134,16 @@ function setUserActivePresence(userId: string, coupleId: string, active: boolean
 
   const isNowOnline = hasActiveVisibleSocket(coupleId, userId, nowMs);
 
-  if (page) {
-    db.prepare(
-      `INSERT INTO user_presence (user_id, couple_id, is_online, current_page, last_seen_at, updated_at)
-       VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
-       ON CONFLICT(user_id) DO UPDATE SET
-         couple_id = excluded.couple_id,
-         is_online = excluded.is_online,
-         current_page = excluded.current_page,
-         last_seen_at = datetime('now'),
-         updated_at = datetime('now')`
-    ).run(userId, coupleId, isNowOnline ? 1 : 0, page);
-  } else {
-    db.prepare(
-      `INSERT INTO user_presence (user_id, couple_id, is_online, last_seen_at, updated_at)
-       VALUES (?, ?, ?, datetime('now'), datetime('now'))
-       ON CONFLICT(user_id) DO UPDATE SET
-         couple_id = excluded.couple_id,
-         is_online = excluded.is_online,
-         last_seen_at = datetime('now'),
-         updated_at = datetime('now')`
-    ).run(userId, coupleId, isNowOnline ? 1 : 0);
-  }
+  db.prepare(
+    `INSERT INTO user_presence (user_id, couple_id, is_online, current_page, last_seen_at, updated_at)
+     VALUES (?, ?, ?, COALESCE(?, 'dashboard'), datetime('now'), datetime('now'))
+     ON CONFLICT(user_id) DO UPDATE SET
+       couple_id = excluded.couple_id,
+       is_online = excluded.is_online,
+       current_page = COALESCE(?, user_presence.current_page),
+       last_seen_at = datetime('now'),
+       updated_at = datetime('now')`
+  ).run(userId, coupleId, isNowOnline ? 1 : 0, page ?? null, page ?? null);
 
   if (wasOnline !== isNowOnline) {
     broadcastToCouple(coupleId, 'sync:presence', {
@@ -2542,12 +2541,27 @@ async function startServer(): Promise<void> {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
+  app.get('/manifest.json', (_req, res) => {
+    const manifestPath = (
+      isProd
+        ? [path.resolve(process.cwd(), 'dist', 'manifest.json'), path.resolve(process.cwd(), 'public', 'manifest.json')]
+        : [path.resolve(process.cwd(), 'public', 'manifest.json'), path.resolve(process.cwd(), 'dist', 'manifest.json')]
+    ).find((p) => fs.existsSync(p));
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('application/manifest+json; charset=utf-8');
+    if (manifestPath) {
+      res.sendFile(manifestPath);
+      return;
+    }
+    res.status(404).end();
+  });
+
   app.get('/sw.js', (_req, res) => {
-    const swCandidates = [
-      path.resolve(process.cwd(), 'dist', 'sw.js'),
-      path.resolve(process.cwd(), 'public', 'sw.js'),
-    ];
-    const swPath = (isProd ? swCandidates : swCandidates.reverse()).find((p) => fs.existsSync(p));
+    const swPath = (
+      isProd
+        ? [path.resolve(process.cwd(), 'dist', 'sw.js'), path.resolve(process.cwd(), 'public', 'sw.js')]
+        : [path.resolve(process.cwd(), 'public', 'sw.js'), path.resolve(process.cwd(), 'dist', 'sw.js')]
+    ).find((p) => fs.existsSync(p));
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.setHeader('Service-Worker-Allowed', '/');
     res.type('application/javascript; charset=utf-8');
@@ -2623,6 +2637,27 @@ async function startServer(): Promise<void> {
     });
   }
 
+  // Global JSON error handler so malformed JSON / multer errors never return HTML error pages.
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    if (res.headersSent) return;
+    if (err instanceof multer.MulterError) {
+      const msg = err.code === 'LIMIT_FILE_SIZE' ? 'Image must be smaller than 8 MB.' : err.message;
+      res.status(400).json({ error: msg });
+      return;
+    }
+    if (err instanceof SyntaxError && 'body' in err) {
+      res.status(400).json({ error: 'Invalid JSON request body.' });
+      return;
+    }
+    if (req.path.startsWith('/api/')) {
+      const message = err instanceof Error ? err.message : 'Internal server error.';
+      const status = message.includes('images are allowed') ? 400 : 500;
+      res.status(status).json({ error: status === 400 ? message : 'Internal server error.' });
+      return;
+    }
+    res.status(500).type('text/plain').send('Internal Server Error');
+  });
+
   const server = http.createServer(app);
   const wss = new WebSocketServer({ noServer: true });
 
@@ -2646,23 +2681,29 @@ async function startServer(): Promise<void> {
     });
   });
 
+  const markUserOfflineIfInactive = (coupleId: string, userId: string, nowMs = Date.now()) => {
+    if (hasActiveVisibleSocket(coupleId, userId, nowMs)) return;
+    db.prepare(
+      `UPDATE user_presence SET is_online = 0, last_seen_at = datetime('now'), updated_at = datetime('now') WHERE user_id = ?`
+    ).run(userId);
+    broadcastToCouple(coupleId, 'sync:presence', {
+      userId,
+      isOnline: false,
+      onlineTogether: getActiveOnlineCount(coupleId, nowMs) >= 2,
+    });
+  };
+
   // Sweep stale foreground heartbeats every 15s so frozen/suspended background phones flip offline automatically.
   const presenceSweepTimer = setInterval(() => {
     const nowMs = Date.now();
     for (const [uid, st] of activePresenceState.entries()) {
       if (nowMs - st.lastActiveAt > PRESENCE_STALE_MS) {
         activePresenceState.delete(uid);
-        if (!hasActiveVisibleSocket(st.coupleId, uid, nowMs)) {
-          db.prepare(
-            `UPDATE user_presence SET is_online = 0, last_seen_at = datetime('now'), updated_at = datetime('now') WHERE user_id = ?`
-          ).run(uid);
-          broadcastToCouple(st.coupleId, 'sync:presence', {
-            userId: uid,
-            isOnline: false,
-            onlineTogether: getActiveOnlineCount(st.coupleId, nowMs) >= 2,
-          });
-        }
+        markUserOfflineIfInactive(st.coupleId, uid, nowMs);
       }
+    }
+    for (const [uid, ts] of lastOnlinePushAt.entries()) {
+      if (nowMs - ts > 5 * 60_000) lastOnlinePushAt.delete(uid);
     }
     for (const [coupleId, coupleMap] of wsClientsByCouple.entries()) {
       for (const [uid, userSet] of coupleMap.entries()) {
@@ -2674,15 +2715,8 @@ async function startServer(): Promise<void> {
             hadExpiredActive = true;
           }
         }
-        if (hadExpiredActive && !hasActiveVisibleSocket(coupleId, uid, nowMs)) {
-          db.prepare(
-            `UPDATE user_presence SET is_online = 0, last_seen_at = datetime('now'), updated_at = datetime('now') WHERE user_id = ?`
-          ).run(uid);
-          broadcastToCouple(coupleId, 'sync:presence', {
-            userId: uid,
-            isOnline: false,
-            onlineTogether: getActiveOnlineCount(coupleId, nowMs) >= 2,
-          });
+        if (hadExpiredActive) {
+          markUserOfflineIfInactive(coupleId, uid, nowMs);
         }
       }
     }
@@ -2753,23 +2787,12 @@ async function startServer(): Promise<void> {
       const userSet = coupleMap.get(meta.userId);
       if (userSet) {
         userSet.delete(ws);
-        if (userSet.size === 0) {
-          coupleMap.delete(meta.userId);
-        }
+        if (userSet.size === 0) coupleMap.delete(meta.userId);
       }
-      if (coupleMap.size === 0) {
-        wsClientsByCouple.delete(meta.coupleId);
-      }
-      if (wasActive && !hasActiveVisibleSocket(meta.coupleId, meta.userId)) {
+      if (coupleMap.size === 0) wsClientsByCouple.delete(meta.coupleId);
+      if (wasActive) {
         activePresenceState.delete(meta.userId);
-        db.prepare(
-          `UPDATE user_presence SET is_online = 0, last_seen_at = datetime('now'), updated_at = datetime('now') WHERE user_id = ?`
-        ).run(meta.userId);
-        broadcastToCouple(meta.coupleId, 'sync:presence', {
-          userId: meta.userId,
-          isOnline: false,
-          onlineTogether: getActiveOnlineCount(meta.coupleId) >= 2,
-        });
+        markUserOfflineIfInactive(meta.coupleId, meta.userId);
       }
     });
   });

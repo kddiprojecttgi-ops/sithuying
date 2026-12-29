@@ -64,9 +64,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [clearingNotifs, setClearingNotifs] = useState(false);
   const [navVisible, setNavVisible] = useState(true);
   const lastScrollYRef = useRef(0);
+  const accumDeltaRef = useRef(0);
+  const lastToggleAtRef = useRef(0);
+  const navVisibleRef = useRef(true);
+
+  useEffect(() => {
+    navVisibleRef.current = navVisible;
+  }, [navVisible]);
 
   useEffect(() => {
     setNavVisible(true);
+    navVisibleRef.current = true;
+    accumDeltaRef.current = 0;
     lastScrollYRef.current = typeof window !== 'undefined' ? Math.max(0, window.scrollY) : 0;
   }, [route, moreOpen, notifOpen]);
 
@@ -77,30 +86,50 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const updateNavVisibility = () => {
       ticking = false;
       if (moreOpen || notifOpen) {
-        setNavVisible(true);
+        if (!navVisibleRef.current) setNavVisible(true);
         return;
       }
 
       const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       const currentY = Math.max(0, Math.min(maxScroll, window.scrollY));
       const delta = currentY - lastScrollYRef.current;
+      lastScrollYRef.current = currentY;
 
       if (currentY <= 24) {
-        setNavVisible(true);
-        lastScrollYRef.current = currentY;
+        accumDeltaRef.current = 0;
+        if (!navVisibleRef.current) {
+          lastToggleAtRef.current = Date.now();
+          setNavVisible(true);
+        }
         return;
       }
 
-      // Ignore tiny jitter and iOS bottom overscroll bounce
-      if (Math.abs(delta) < 10) return;
-      if (maxScroll > 0 && currentY >= maxScroll - 8 && delta < 0) return;
+      if (delta === 0) return;
+      // Ignore iOS bottom overscroll bounce
+      if (maxScroll > 0 && currentY >= maxScroll - 16 && delta < 0) return;
 
-      if (delta > 0 && currentY > 56) {
+      // Accumulate distance only while scrolling in the same direction
+      if (
+        (delta > 0 && accumDeltaRef.current < 0) ||
+        (delta < 0 && accumDeltaRef.current > 0)
+      ) {
+        accumDeltaRef.current = delta;
+      } else {
+        accumDeltaRef.current += delta;
+      }
+
+      const now = Date.now();
+      if (now - lastToggleAtRef.current < 280) return;
+
+      if (navVisibleRef.current && accumDeltaRef.current >= 24 && currentY > 72) {
+        accumDeltaRef.current = 0;
+        lastToggleAtRef.current = now;
         setNavVisible(false);
-      } else if (delta < 0) {
+      } else if (!navVisibleRef.current && accumDeltaRef.current <= -18) {
+        accumDeltaRef.current = 0;
+        lastToggleAtRef.current = now;
         setNavVisible(true);
       }
-      lastScrollYRef.current = currentY;
     };
 
     const onScroll = () => {
@@ -442,8 +471,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile Floating iOS 27 Liquid Glass Bottom Dock */}
       <div
-        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 px-4 pb-dock-safe pointer-events-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
-          navVisible ? 'translate-y-0 opacity-100' : 'translate-y-[calc(100%+2rem)] opacity-0'
+        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 px-4 pb-dock-safe pointer-events-none transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+          navVisible ? 'translate-y-0' : 'translate-y-[calc(100%+2.5rem)]'
         }`}
       >
         <nav
