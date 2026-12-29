@@ -1,6 +1,7 @@
 import { getSupabaseAccessToken } from './supabase';
 
 const APP_NOTIFICATION_ICON = '/pwa-192x192.png';
+const VAPID_FP_STORAGE_KEY = 'olu_vapid_fp';
 
 export type SystemNotificationPermission = NotificationPermission | 'unsupported';
 
@@ -9,6 +10,10 @@ export interface PushSyncResult {
   error?: string;
   isApple?: boolean;
   endpointHost?: string;
+}
+
+export interface SyncPushOptions {
+  forceResubscribe?: boolean;
 }
 
 export function isSystemNotificationSupported(): boolean {
@@ -33,7 +38,10 @@ export function isIosBrowser(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
   const isClassicIos = /iphone|ipad|ipod/i.test(ua);
-  const isIpadOs = /macintosh/i.test(ua) && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1;
+  const isIpadOs =
+    /macintosh/i.test(ua) &&
+    typeof navigator.maxTouchPoints === 'number' &&
+    navigator.maxTouchPoints > 1;
   return isClassicIos || isIpadOs;
 }
 
@@ -43,6 +51,15 @@ export function isStandalonePwa(): boolean {
     window.matchMedia('(display-mode: standalone)').matches ||
     Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone)
   );
+}
+
+export function isRunningInIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
 }
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
@@ -73,6 +90,26 @@ function getEndpointHost(endpoint: string): string {
   }
 }
 
+function readStoredVapidFp(): string | null {
+  try {
+    return localStorage.getItem(VAPID_FP_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredVapidFp(fp: string | null): void {
+  try {
+    if (fp) {
+      localStorage.setItem(VAPID_FP_STORAGE_KEY, fp);
+    } else {
+      localStorage.removeItem(VAPID_FP_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 let swRegisterPromise: Promise<ServiceWorkerRegistration | null> | null = null;
 
 export async function registerNotificationServiceWorker(): Promise<ServiceWorkerRegistration | null> {
@@ -80,8 +117,10 @@ export async function registerNotificationServiceWorker(): Promise<ServiceWorker
   if (!swRegisterPromise) {
     swRegisterPromise = (async () => {
       try {
-        const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-        await reg.update().catch(() => {});
+        const reg = await navigator.serviceWorker.register('/sw.js', {
+          scope: '/',
+          updateViaCache: 'none',
+        });
         const readyReg = await Promise.race([
           navigator.serviceWorker.ready,
           new Promise<ServiceWorkerRegistration>((resolve) => window.setTimeout(() => resolve(reg), 4000)),
@@ -126,14 +165,22 @@ async function buildPushAuthHeaders(): Promise<HeadersInit> {
   return headers;
 }
 
-export async function syncWebPushSubscription(): Promise<PushSyncResult> {
+let syncInFlight: Promise<PushSyncResult> | null = null;
+
+async function performSyncWebPush(options: SyncPushOptions = {}): Promise<PushSyncResult> {
   if (!isSystemNotificationSupported()) {
     return { ok: false, error: 'Notifications are not supported in this browser.' };
   }
   if (isIosBrowser() && !isStandalonePwa()) {
     return {
       ok: false,
-      error: 'On iOS, add this app to your Home Screen first, then open it from the Home Screen icon.',
+      error: 'On iOS, add this app to your Home Screen from Safari first, then open the Home Screen icon.',
+    };
+  }
+  if (isRunningInIframe()) {
+    return {
+      ok: false,
+      error: 'Open the app directly in its own browser window (or Home Screen icon) to enable push alerts.',
     };
   }
   if (!isWebPushSupported()) {
@@ -157,17 +204,35 @@ export async function syncWebPushSubscription(): Promise<PushSyncResult> {
     if (!keyRes.ok) {
       return { ok: false, error: `Failed to fetch push key (${keyRes.status}).` };
     }
-    const { publicKey } = (await keyRes.json().catch(() => ({}))) as { publicKey?: string };
+    const { publicKey, fingerprint } = (await keyRes.json().catch(() => ({}))) as {
+      publicKey?: string;
+      fingerprint?: string;
+    };
     if (!publicKey) {
       return { ok: false, error: 'Server VAPID public key is missing.' };
     }
 
     const serverKeyBytes = urlBase64ToUint8Array(publicKey);
+    const storedFp = readStoredVapidFp();
+    const fpChanged = Boolean(fingerprint && storedFp && storedFp !== fingerprint);
     let sub = await reg.pushManager.getSubscription();
 
-    // If an older subscription uses a different VAPID key, APNs/WebKit silently drops pushes.
-    if (sub && sub.options?.applicationServerKey && !keysEqual(sub.options.applicationServerKey, serverKeyBytes)) {
+    const keyMismatch =
+      Boolean(sub?.options?.applicationServerKey) &&
+      !keysEqual(sub!.options!.applicationServerKey!, serverKeyBytes);
+
+    // Unsubscribe and re-create when forced, on VAPID key mismatch, or when server key fingerprint rotated.
+    // (Important for iOS WebKit where sub.options.applicationServerKey can be omitted.)
+    if (sub && (options.forceResubscribe || keyMismatch || fpChanged)) {
+      const oldEndpoint = sub.endpoint;
       await sub.unsubscribe().catch(() => {});
+      const headers = await buildPushAuthHeaders();
+      await fetch('/api/push/unsubscribe', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ endpoint: oldEndpoint }),
+      }).catch(() => {});
       sub = null;
     }
 
@@ -198,6 +263,7 @@ export async function syncWebPushSubscription(): Promise<PushSyncResult> {
       };
     }
 
+    if (fingerprint) writeStoredVapidFp(fingerprint);
     return { ok: true, isApple, endpointHost };
   } catch (err) {
     return {
@@ -205,6 +271,18 @@ export async function syncWebPushSubscription(): Promise<PushSyncResult> {
       error: err instanceof Error ? err.message : 'Unable to register background push on this device.',
     };
   }
+}
+
+export async function syncWebPushSubscription(options: SyncPushOptions = {}): Promise<PushSyncResult> {
+  if (syncInFlight) {
+    const prev = await syncInFlight;
+    if (!options.forceResubscribe) return prev;
+  }
+  const run = performSyncWebPush(options).finally(() => {
+    if (syncInFlight === run) syncInFlight = null;
+  });
+  syncInFlight = run;
+  return run;
 }
 
 export async function unsubscribeWebPush(): Promise<void> {
@@ -216,6 +294,7 @@ export async function unsubscribeWebPush(): Promise<void> {
     if (sub) {
       await sub.unsubscribe().catch(() => {});
     }
+    writeStoredVapidFp(null);
     const headers = await buildPushAuthHeaders();
     await fetch('/api/push/unsubscribe', {
       method: 'POST',
@@ -233,7 +312,13 @@ export async function requestSystemNotificationPermission(): Promise<SystemNotif
   try {
     // IMPORTANT for iOS Safari/PWA: invoke requestPermission() synchronously inside the tap gesture
     // before awaiting any async network/service-worker calls.
-    const result = await Notification.requestPermission();
+    const permPromise = new Promise<NotificationPermission>((resolve) => {
+      const maybePromise = Notification.requestPermission(resolve);
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then(resolve).catch(() => resolve(Notification.permission));
+      }
+    });
+    const result = await permPromise;
     if (result === 'granted') {
       await registerNotificationServiceWorker();
     }
@@ -256,13 +341,15 @@ export async function showSystemNotification(payload: {
     body: payload.body || '',
     icon: APP_NOTIFICATION_ICON,
     badge: APP_NOTIFICATION_ICON,
-    ...(payload.tag ? { tag: payload.tag } : {}),
+    ...(payload.tag && payload.tag !== 'olu-partner-online' ? { tag: payload.tag } : {}),
   };
 
   try {
     const reg = await registerNotificationServiceWorker();
     if (reg && typeof reg.showNotification === 'function') {
-      await reg.showNotification(payload.title, options);
+      await reg.showNotification(payload.title, options).catch(() =>
+        reg.showNotification(payload.title, { body: payload.body || '' })
+      );
       return true;
     }
   } catch {

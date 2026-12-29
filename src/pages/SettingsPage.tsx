@@ -191,7 +191,7 @@ export function SettingsPage() {
     setSyncingPush(true);
     setPushSyncError(null);
     try {
-      const res = await syncWebPushSubscription();
+      const res = await syncWebPushSubscription({ forceResubscribe: true });
       await refreshPushStatus();
       if (res.ok) {
         pushToast({ title: t.settings.notifPushSyncedToast, tone: 'rose' });
@@ -231,7 +231,7 @@ export function SettingsPage() {
       await showSystemNotification({
         title: t.settings.notifTestTitle,
         body: t.settings.notifTestBody,
-        tag: 'olu-test',
+        tag: `olu-test-${Date.now()}`,
       });
       pushToast({ title: t.settings.notifEnabledToast, tone: 'rose' });
     } else if (perm === 'denied') {
@@ -250,7 +250,7 @@ export function SettingsPage() {
     }
 
     try {
-      const result = await api.sendTestPushNotification({
+      let result = await api.sendTestPushNotification({
         title: t.settings.notifTestTitle,
         body: t.settings.notifTestBody,
         delayMs,
@@ -263,9 +263,28 @@ export function SettingsPage() {
         pushToast({ title: t.settings.notifTestSentToast, tone: 'rose' });
         return;
       }
+
+      // If Apple APNs rejected a stale/mismatched token, automatically re-subscribe once and retry.
       const firstErr = result.errors?.[0];
-      const errDetail = firstErr
-        ? ` (${firstErr.statusCode ?? 'ERR'}: ${firstErr.message})`
+      if (firstErr && [400, 403, 404, 410].includes(firstErr.statusCode ?? 0)) {
+        const retrySync = await syncWebPushSubscription({ forceResubscribe: true });
+        await refreshPushStatus();
+        if (retrySync.ok) {
+          result = await api.sendTestPushNotification({
+            title: t.settings.notifTestTitle,
+            body: t.settings.notifTestBody,
+            delayMs,
+          });
+          if ((result.sent ?? 0) > 0) {
+            pushToast({ title: t.settings.notifTestSentToast, tone: 'rose' });
+            return;
+          }
+        }
+      }
+
+      const finalErr = result.errors?.[0];
+      const errDetail = finalErr
+        ? ` (${finalErr.statusCode ?? 'ERR'}: ${finalErr.message})`
         : '';
       setPushSyncError(`${t.settings.notifPushFailedToast}${errDetail}`);
       pushToast({ title: t.settings.notifPushFailedToast, tone: 'error' });

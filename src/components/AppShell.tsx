@@ -270,7 +270,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
             <div className="mt-4 space-y-3">
-              {systemNotifPermission !== 'granted' && systemNotifPermission !== 'unsupported' && (
+              {((systemNotifPermission !== 'granted' && systemNotifPermission !== 'unsupported') ||
+                (isIosBrowser() && !isStandalonePwa())) && (
                 <div className="rounded-2xl glass-soft p-3.5 space-y-2.5">
                   <div className="flex items-start gap-2.5">
                     <Bell className="w-4 h-4 text-[var(--accent-primary)] mt-0.5 shrink-0" />
@@ -287,7 +288,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       </p>
                     </div>
                   </div>
-                  {systemNotifPermission !== 'denied' && (
+                  {systemNotifPermission !== 'denied' && systemNotifPermission !== 'unsupported' && (
                     <button
                       type="button"
                       onClick={() => void enableSystemNotifications()}

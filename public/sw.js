@@ -1,11 +1,26 @@
+const ICON_CACHE = 'olu-push-assets-v1';
 const DEFAULT_ICON = '/pwa-192x192.png';
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(ICON_CACHE)
+      .then((cache) => cache.add(DEFAULT_ICON))
+      .catch(() => undefined)
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k.startsWith('olu-push-assets-') && k !== ICON_CACHE).map((k) => caches.delete(k)))
+      )
+      .catch(() => undefined)
+      .then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener('push', (event) => {
@@ -21,24 +36,30 @@ self.addEventListener('push', (event) => {
   const url = payload.url || '/';
 
   // WebKit/iOS Safari requires showNotification() immediately inside waitUntil().
-  // Keep options minimal and compatible with Safari 16.4+ APNs Web Push.
+  // Avoid static colliding tags so repeat alerts always display a fresh banner on iOS.
   const options = {
     body,
     icon: DEFAULT_ICON,
     badge: DEFAULT_ICON,
     data: { url },
   };
-
-  if (payload.tag) {
+  if (payload.tag && payload.tag !== 'olu-partner-online') {
     options.tag = String(payload.tag);
+    options.renotify = true;
   }
 
   event.waitUntil(
     self.registration.showNotification(title, options).catch(() =>
       self.registration.showNotification(title, {
         body,
+        icon: DEFAULT_ICON,
         data: { url },
-      })
+      }).catch(() =>
+        self.registration.showNotification(title, {
+          body,
+          data: { url },
+        })
+      )
     )
   );
 });

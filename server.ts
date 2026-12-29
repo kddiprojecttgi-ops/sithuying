@@ -28,6 +28,7 @@ import {
 } from './server/supabaseAdmin.ts';
 import {
   getPushSubscriptionStats,
+  getVapidKeyFingerprint,
   getVapidPublicKey,
   removeAllPushSubscriptionsForUser,
   removePushSubscription,
@@ -2357,7 +2358,7 @@ async function resolvePushCaller(req: Request): Promise<
 
 app.get('/api/push/public-key', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ publicKey: getVapidPublicKey() });
+  res.json({ publicKey: getVapidPublicKey(), fingerprint: getVapidKeyFingerprint() });
 });
 
 app.post('/api/push/subscribe', requireCsrfHeader, async (req, res) => {
@@ -2522,6 +2523,22 @@ async function startServer(): Promise<void> {
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  app.get('/sw.js', (_req, res) => {
+    const swCandidates = [
+      path.resolve(process.cwd(), 'dist', 'sw.js'),
+      path.resolve(process.cwd(), 'public', 'sw.js'),
+    ];
+    const swPath = (isProd ? swCandidates : swCandidates.reverse()).find((p) => fs.existsSync(p));
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Service-Worker-Allowed', '/');
+    res.type('application/javascript; charset=utf-8');
+    if (swPath) {
+      res.sendFile(swPath);
+      return;
+    }
+    res.status(404).end();
   });
 
   if (!isProd) {

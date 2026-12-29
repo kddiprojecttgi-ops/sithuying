@@ -61,6 +61,10 @@ export function getVapidPublicKey(): string {
   return vapidKeys.publicKey;
 }
 
+export function getVapidKeyFingerprint(): string {
+  return crypto.createHash('sha256').update(vapidKeys.publicKey).digest('hex').slice(0, 12);
+}
+
 export function savePushSubscription(params: {
   userId: string;
   coupleId?: string | null;
@@ -133,6 +137,13 @@ export function getPushSubscriptionStats(userId: string): {
   };
 }
 
+function shouldPruneSubscription(statusCode: number | undefined, message: string): boolean {
+  if (statusCode === 404 || statusCode === 410) return true;
+  if (statusCode === 403 && /VapidPkHashMismatch|BadJwtToken/i.test(message)) return true;
+  if (statusCode === 400 && /BadWebPushToken|Unregistered|BadDeviceToken/i.test(message)) return true;
+  return false;
+}
+
 export async function sendPushToUser(
   userId: string,
   payload: { title: string; body?: string; tag?: string; url?: string }
@@ -145,15 +156,18 @@ export async function sendPushToUser(
     return { sent: 0, failed: 0, appleCount: 0, errors: [] };
   }
 
+  // Keep payload compact and avoid static colliding tags on repeat alerts.
+  const isRepeatOnline = payload.tag === 'olu-partner-online';
   const bodyJson = JSON.stringify({
     title: payload.title,
     body: payload.body || '',
-    tag: payload.tag || 'our-little-universe',
     url: payload.url || '/',
+    ...(payload.tag && !isRepeatOnline ? { tag: payload.tag } : {}),
   });
 
-  // APNs Topic header accepts max 32 base64url-safe chars; omit if non-matching
-  const rawTopic = (payload.tag || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+  const rawTopic = !isRepeatOnline
+    ? (payload.tag || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32)
+    : '';
 
   let sent = 0;
   let failed = 0;
@@ -174,7 +188,8 @@ export async function sendPushToUser(
           {
             TTL: 86400,
             urgency: 'high',
-            ...(rawTopic ? { topic: rawTopic } : {}),
+            // Omit Topic on Apple APNs to avoid silent coalescing or strict header rejections.
+            ...(!isApple && rawTopic ? { topic: rawTopic } : {}),
           }
         );
         sent += 1;
@@ -184,7 +199,7 @@ export async function sendPushToUser(
         const statusCode = typedErr?.statusCode;
         const message = (typedErr?.body || typedErr?.message || 'Push send failed').toString().slice(0, 180);
         errors.push({ statusCode, message, isApple });
-        if (statusCode === 404 || statusCode === 410) {
+        if (shouldPruneSubscription(statusCode, message)) {
           db.prepare(`DELETE FROM push_subscriptions WHERE id = ?`).run(sub.id);
         }
       }
