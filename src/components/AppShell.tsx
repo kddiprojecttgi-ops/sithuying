@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   CalendarDays,
@@ -62,6 +62,57 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [sendingAffection, setSendingAffection] = useState(false);
   const [clearingNotifs, setClearingNotifs] = useState(false);
+  const [navVisible, setNavVisible] = useState(true);
+  const lastScrollYRef = useRef(0);
+
+  useEffect(() => {
+    setNavVisible(true);
+    lastScrollYRef.current = typeof window !== 'undefined' ? Math.max(0, window.scrollY) : 0;
+  }, [route, moreOpen, notifOpen]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let ticking = false;
+
+    const updateNavVisibility = () => {
+      ticking = false;
+      if (moreOpen || notifOpen) {
+        setNavVisible(true);
+        return;
+      }
+
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const currentY = Math.max(0, Math.min(maxScroll, window.scrollY));
+      const delta = currentY - lastScrollYRef.current;
+
+      if (currentY <= 24) {
+        setNavVisible(true);
+        lastScrollYRef.current = currentY;
+        return;
+      }
+
+      // Ignore tiny jitter and iOS bottom overscroll bounce
+      if (Math.abs(delta) < 10) return;
+      if (maxScroll > 0 && currentY >= maxScroll - 8 && delta < 0) return;
+
+      if (delta > 0 && currentY > 56) {
+        setNavVisible(false);
+      } else if (delta < 0) {
+        setNavVisible(true);
+      }
+      lastScrollYRef.current = currentY;
+    };
+
+    const onScroll = () => {
+      if (!ticking) {
+        ticking = true;
+        window.requestAnimationFrame(updateNavVisibility);
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [moreOpen, notifOpen]);
 
   const primaryNav: NavItem[] = [
     { route: 'dashboard', label: t.nav.home, icon: Home },
@@ -390,10 +441,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* Mobile Floating iOS 27 Liquid Glass Bottom Dock */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 px-4 pb-dock-safe pointer-events-none">
+      <div
+        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 px-4 pb-dock-safe pointer-events-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+          navVisible ? 'translate-y-0 opacity-100' : 'translate-y-[calc(100%+2rem)] opacity-0'
+        }`}
+      >
         <nav
           aria-label={t.nav.mobileNav}
-          className="pointer-events-auto max-w-md mx-auto rounded-[28px] glass-dock p-1.5"
+          aria-hidden={!navVisible}
+          className={`max-w-md mx-auto rounded-[28px] glass-dock p-1.5 ${
+            navVisible ? 'pointer-events-auto' : 'pointer-events-none'
+          }`}
         >
           <div className="grid grid-cols-5 items-center gap-1">
             {primaryNav.slice(0, 4).map((item) => {
