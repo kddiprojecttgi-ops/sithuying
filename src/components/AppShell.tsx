@@ -231,7 +231,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </button>
           <div className="flex items-center gap-1 shrink-0">
-            <LanguageSwitcher compact />
             <button
               onClick={toggleDark}
               className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-2xl text-[var(--text-secondary)] hover:bg-white/30 dark:hover:bg-white/10 transition-colors"
