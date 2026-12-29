@@ -706,6 +706,9 @@ CREATE POLICY "notifications_insert_member" ON public.notifications
 DROP POLICY IF EXISTS "notifications_update_recipient" ON public.notifications;
 CREATE POLICY "notifications_update_recipient" ON public.notifications
   FOR UPDATE USING (recipient_id = auth.uid()) WITH CHECK (recipient_id = auth.uid());
+DROP POLICY IF EXISTS "notifications_delete_recipient" ON public.notifications;
+CREATE POLICY "notifications_delete_recipient" ON public.notifications
+  FOR DELETE USING (recipient_id = auth.uid());
 
 -- ----------------------------------------------------------------------------
 -- 13. PRIVATE STORAGE BUCKET & STORAGE POLICIES

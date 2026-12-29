@@ -15,6 +15,7 @@ import {
   Sparkles,
   Sun,
   Moon,
+  Trash2,
   X,
   Cake,
 } from 'lucide-react';
@@ -50,6 +51,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     unreadNotifications,
     notifications,
     markNotificationsRead,
+    deleteNotification,
+    clearNotifications,
     systemNotifPermission,
     enableSystemNotifications,
     pushToast,
@@ -58,6 +61,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [sendingAffection, setSendingAffection] = useState(false);
+  const [clearingNotifs, setClearingNotifs] = useState(false);
 
   const primaryNav: NavItem[] = [
     { route: 'dashboard', label: t.nav.home, icon: Home },
@@ -259,15 +263,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="w-full max-w-sm glass-drawer h-full border-l px-5 pt-safe-5 pb-safe overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle-line)]">
-              <h2 className="font-display text-2xl font-semibold">{t.shell.momentsAlerts}</h2>
-              <button
-                onClick={() => setNotifOpen(false)}
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-2xl glass-subtle"
-                aria-label={t.shell.closeNotifications}
-              >
-                <X className="w-5 h-5" />
-              </button>
+            <div className="flex items-center justify-between gap-2 pb-4 border-b border-[var(--border-subtle-line)]">
+              <h2 className="font-display text-2xl font-semibold truncate">{t.shell.momentsAlerts}</h2>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {notifications.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={clearingNotifs}
+                    onClick={async () => {
+                      setClearingNotifs(true);
+                      try {
+                        await clearNotifications();
+                        pushToast({ title: t.shell.notificationsClearedToast, tone: 'rose' });
+                      } catch (err) {
+                        pushToast({
+                          title: err instanceof Error ? err.message : t.shell.clearNotificationsError,
+                          tone: 'error',
+                        });
+                      } finally {
+                        setClearingNotifs(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 min-h-[38px] rounded-2xl glass-subtle text-xs font-medium text-[var(--text-secondary)] hover:text-rose-600 dark:hover:text-rose-300 transition-colors disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{t.shell.clearAllNotifications}</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => setNotifOpen(false)}
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-2xl glass-subtle"
+                  aria-label={t.shell.closeNotifications}
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
             <div className="mt-4 space-y-3">
               {((systemNotifPermission !== 'granted' && systemNotifPermission !== 'unsupported') ||
@@ -308,13 +338,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 notifications.map((n) => (
                   <div
                     key={n.id}
-                    className="rounded-2xl glass-subtle p-3.5"
+                    className="rounded-2xl glass-subtle p-3.5 flex items-start justify-between gap-2.5"
                   >
-                    <p className="text-sm font-semibold">{n.title}</p>
-                    {n.body && <p className="text-xs text-[var(--text-secondary)] mt-1">{n.body}</p>}
-                    <p className="text-[11px] text-[var(--text-muted)] mt-2 tabular-nums">
-                      {formatDateTimeLocalized(n.created_at, language)}
-                    </p>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold">{n.title}</p>
+                      {n.body && <p className="text-xs text-[var(--text-secondary)] mt-1">{n.body}</p>}
+                      <p className="text-[11px] text-[var(--text-muted)] mt-2 tabular-nums">
+                        {formatDateTimeLocalized(n.created_at, language)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void deleteNotification(n.id).catch((err) => {
+                          pushToast({
+                            title: err instanceof Error ? err.message : t.shell.clearNotificationsError,
+                            tone: 'error',
+                          });
+                        });
+                      }}
+                      className="min-w-[28px] min-h-[28px] rounded-xl flex items-center justify-center text-[var(--text-muted)] hover:text-rose-600 dark:hover:text-rose-300 hover:bg-white/50 dark:hover:bg-white/10 transition-colors shrink-0"
+                      aria-label={t.shell.removeNotification}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 ))
               )}

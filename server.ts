@@ -1841,6 +1841,23 @@ app.post('/api/notifications/read-all', requireCsrfHeader, requireAuth, requireC
   res.json({ ok: true });
 });
 
+app.delete('/api/notifications/:id', requireCsrfHeader, requireAuth, requireCouple, (req: AuthedRequest, res) => {
+  db.prepare(`DELETE FROM notifications WHERE id = ? AND couple_id = ? AND recipient_id = ?`).run(
+    req.params.id,
+    req.coupleId!,
+    req.userId!
+  );
+  res.json({ ok: true });
+});
+
+app.delete('/api/notifications', requireCsrfHeader, requireAuth, requireCouple, (req: AuthedRequest, res) => {
+  db.prepare(`DELETE FROM notifications WHERE couple_id = ? AND recipient_id = ?`).run(
+    req.coupleId!,
+    req.userId!
+  );
+  res.json({ ok: true });
+});
+
 // ============================================================================
 // SECURE SERVER-SIDE SUPABASE SERVICE-ROLE ENDPOINTS
 // (Uses SUPABASE_SERVICE_ROLE_KEY & SESSION_SECRET exclusively on the server)

@@ -1381,4 +1381,24 @@ export const api = {
     }
     await requestJson('/api/notifications/read-all', { method: 'POST' });
   },
+
+  async deleteNotification(id: string): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const uid = await requireSupabaseUserId();
+      const { error } = await supabase.from('notifications').delete().eq('id', id).eq('recipient_id', uid);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    await requestJson(`/api/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  async clearNotifications(): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const uid = await requireSupabaseUserId();
+      const { error } = await supabase.from('notifications').delete().eq('recipient_id', uid);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    await requestJson('/api/notifications', { method: 'DELETE' });
+  },
 };

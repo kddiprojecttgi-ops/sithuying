@@ -50,6 +50,8 @@ interface UniverseContextValue {
   notifications: AppNotification[];
   unreadNotifications: number;
   markNotificationsRead: () => Promise<void>;
+  deleteNotification: (id: string) => Promise<void>;
+  clearNotifications: () => Promise<void>;
   systemNotifPermission: SystemNotificationPermission;
   enableSystemNotifications: () => Promise<SystemNotificationPermission>;
   pushToast: (toast: Omit<ToastItem, 'id'>) => void;
@@ -646,6 +648,30 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
   }, []);
 
+  const deleteNotification = useCallback(
+    async (id: string) => {
+      setNotifications((prev) => prev.filter((n) => n.id !== id));
+      try {
+        await api.deleteNotification(id);
+      } catch (err) {
+        void loadNotificationsOnly();
+        throw err;
+      }
+    },
+    [loadNotificationsOnly]
+  );
+
+  const clearNotifications = useCallback(async () => {
+    setNotifications([]);
+    try {
+      await api.clearNotifications();
+      seenNotificationIdsRef.current = new Set();
+    } catch (err) {
+      void loadNotificationsOnly();
+      throw err;
+    }
+  }, [loadNotificationsOnly]);
+
   const unreadNotifications = useMemo(
     () => notifications.filter((n) => !n.is_read).length,
     [notifications]
@@ -671,6 +697,8 @@ export function UniverseProvider({ children }: { children: React.ReactNode }) {
     notifications,
     unreadNotifications,
     markNotificationsRead,
+    deleteNotification,
+    clearNotifications,
     systemNotifPermission,
     enableSystemNotifications,
     pushToast,
